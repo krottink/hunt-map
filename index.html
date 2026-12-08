@@ -75,8 +75,15 @@ textarea{min-height:150px;font-size:15px}
 .hoof.ant{left:-16px;top:-16px;width:32px;height:32px}
 .pin.dst{left:-14px;top:-14px}.pin.dst b{width:28px;height:28px;background:#e8b878;border-color:#3a2413}.pin.dst b svg{width:18px;height:18px}
 .hoofic{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#e8b878;flex:none;vertical-align:middle}.hoofic svg{width:20px;height:20px}
+.pin.shot{left:-19px;top:-19px}.pin.shot b{width:38px;height:38px;background:#fff;border:2.5px solid #d70015}.pin.shot b svg{width:28px;height:28px}
+.pin.shot .pts{position:absolute;left:26px;top:-9px;background:#d70015;color:#fff;font:700 13px/1 Barlow,sans-serif;font-style:normal;border-radius:10px;padding:3px 6px;border:2px solid #fff;text-shadow:none}
+.shotic{display:inline-grid;place-items:center;width:32px;height:32px;border-radius:50%;background:#fff;border:2px solid #d70015;flex:none;vertical-align:middle}.shotic svg{width:24px;height:24px}
+.seg{display:flex;gap:8px;margin:4px 0 8px}.seg button{flex:1}.seg button.on{background:#d70015;border-color:#d70015;color:#fff}
+#bar>#bMe{min-width:44px;font-size:20px;padding:6px 8px}
 .cnt{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}.cnt span{flex:1;font-weight:600}.cnt b{min-width:2.2em;text-align:center;font:700 24px "Barlow Condensed",sans-serif}.cnt button{width:48px;font-size:22px;padding:0}
-@media(max-width:400px){#bar{gap:6px}#bar button{padding:9px 11px}}
+#bar{gap:6px}#bar>button{padding:9px 12px;font-size:15px}
+@media(max-width:380px){#bar{padding-left:6px;padding-right:6px}#bar>button{padding:8px 9px;font-size:14px}}
+@media(max-width:340px){#bar{gap:4px}#bar>button{padding:8px 6px;font-size:13px}}
 .vtx{position:absolute;left:-6px;top:-6px;width:12px;height:12px;border-radius:50%;background:#fff;border:2px solid #000;pointer-events:none}
 .sw{display:inline-block;width:30px;height:10px;border-radius:5px;border:1.5px solid #0006;flex:none;vertical-align:middle}
 .cols{display:flex;flex-wrap:wrap;gap:10px}.cb{width:44px;height:44px;min-height:44px;border-radius:50%;padding:0;border:3px solid #fff;box-shadow:0 0 0 1.5px #0005}.cb.on{box-shadow:0 0 0 4px #16190f}
@@ -88,7 +95,7 @@ textarea{min-height:150px;font-size:15px}
 <div id="mapwrap"><div id="map"></div></div>
 <div id="top"><button id="bHunt" class="hb" aria-label="Hunts, details and stands"><span id="ttl">Hunt stand map</span><i aria-hidden="true">▼</i></button><button id="bInstall" class="go" hidden>Install</button><button id="bShare">Share</button></div>
 <div id="wind" hidden></div>
-<div id="bar"><button id="bMe" aria-label="Show my location">◎ Me</button><button id="bAdd">+ Stand</button><button id="bPath">+ Path</button><button id="bDeer">+ Deer</button><div id="mode" hidden><span id="modeT"></span><button id="bUndo" hidden>Undo</button><button id="bDone">Done</button></div></div>
+<div id="bar"><button id="bMe" aria-label="Show my location" title="My location">◎</button><button id="bAdd">+ Stand</button><button id="bPath">+ Path</button><button id="bDeer">+ Deer</button><button id="bShot">+ Shot</button><div id="mode" hidden><span id="modeT"></span><button id="bUndo" hidden>Undo</button><button id="bDone">Done</button></div></div>
 <div id="sheet" role="dialog" aria-label="Details"></div>
 <div id="toast"></div>
 
@@ -98,24 +105,26 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const MAX=20,DIRS=['','N','NE','E','SE','S','SW','W','NW'];
 const PCOL=['#ff3b30','#ffd60a','#30d5ff','#ff2dce','#7cff4f','#ffffff','#ff9500','#a78bff'],PNAMES=['Red','Yellow','Blue','Pink','Green','White','Orange','Purple'];
-const blank=()=>({title:'Our hunt',date:'',wind:'',meet:null,roster:[],stands:[],paths:[],deer:[]});
-let plan=blank(),view=false,mode='idle',sel=-1,psel=-1,drawing=-1,dsel=-1,ddraw=-1,moving=-1,sheet='',M=null,me=null,watch=null,delArm=-1;
+const blank=()=>({title:'Our hunt',date:'',wind:'',meet:null,roster:[],stands:[],paths:[],deer:[],shots:[]});
+let plan=blank(),view=false,mode='idle',sel=-1,psel=-1,drawing=-1,dsel=-1,ddraw=-1,ssel=-1,moving=-1,sheet='',M=null,me=null,watch=null,delArm=-1;
 
 /* ---------- storage + share links ---------- */
 const r5=v=>Math.round(v*1e5)/1e5;
-function enc(p){const a=[p.title,p.date,p.wind,p.meet?[r5(p.meet.lat),r5(p.meet.lng)]:0,p.roster,p.stands.map(s=>[r5(s.lat),r5(s.lng),s.name,s.hunter,s.note]),p.paths.map(q=>[q.name,q.hunter,PCOL.indexOf(q.color),q.pts.flatMap(([a,b])=>[r5(a),r5(b)])]),p.deer.map(q=>[q.does,q.small,q.large,q.note,q.pts.flatMap(([a,b])=>[r5(a),r5(b)])])];
+function enc(p){const a=[p.title,p.date,p.wind,p.meet?[r5(p.meet.lat),r5(p.meet.lng)]:0,p.roster,p.stands.map(s=>[r5(s.lat),r5(s.lng),s.name,s.hunter,s.note]),p.paths.map(q=>[q.name,q.hunter,PCOL.indexOf(q.color),q.pts.flatMap(([a,b])=>[r5(a),r5(b)])]),p.deer.map(q=>[q.does,q.small,q.large,q.note,q.pts.flatMap(([a,b])=>[r5(a),r5(b)])]),p.shots.map(s=>[r5(s.lat),r5(s.lng),s.kind==='buck'?1:0,s.hunter,s.points,s.note])];
   return btoa(unescape(encodeURIComponent(JSON.stringify(a)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
 function dec(t){const a=JSON.parse(decodeURIComponent(escape(atob(t.replace(/-/g,'+').replace(/_/g,'/')))));
   return norm({title:a[0],date:a[1],wind:a[2],meet:a[3]?{lat:a[3][0],lng:a[3][1]}:null,roster:a[4],stands:(a[5]||[]).map(s=>({lat:s[0],lng:s[1],name:s[2],hunter:s[3],note:s[4]})),
     paths:(a[6]||[]).map(q=>{const f=q[3]||[],pts=[];for(let k=0;k+1<f.length;k+=2)pts.push([f[k],f[k+1]]);return{name:q[0],hunter:q[1],color:PCOL[q[2]]||PCOL[0],pts}}),
-    deer:(a[7]||[]).map(q=>{const f=q[4]||[],pts=[];for(let k=0;k+1<f.length;k+=2)pts.push([f[k],f[k+1]]);return{does:q[0],small:q[1],large:q[2],note:q[3],pts}})})}
+    deer:(a[7]||[]).map(q=>{const f=q[4]||[],pts=[];for(let k=0;k+1<f.length;k+=2)pts.push([f[k],f[k+1]]);return{does:q[0],small:q[1],large:q[2],note:q[3],pts}}),
+    shots:(a[8]||[]).map(s=>({lat:s[0],lng:s[1],kind:s[2]?'buck':'doe',hunter:s[3],points:s[4],note:s[5]}))})}
 function norm(p){p=p||{};const n=v=>isFinite(+v)?+v:0;return{title:String(p.title||'Our hunt').slice(0,60),date:String(p.date||''),wind:DIRS.includes(p.wind)?p.wind:'',
   meet:p.meet&&isFinite(p.meet.lat)?{lat:+p.meet.lat,lng:+p.meet.lng}:null,roster:(Array.isArray(p.roster)?p.roster:[]).map(x=>String(x).trim()).filter(Boolean).slice(0,MAX),
   stands:(Array.isArray(p.stands)?p.stands:[]).slice(0,MAX).map(s=>({lat:n(s.lat),lng:n(s.lng),name:String(s.name||''),hunter:String(s.hunter||''),note:String(s.note||'')})),
   paths:(Array.isArray(p.paths)?p.paths:[]).slice(0,MAX).map(q=>({name:String(q?.name||''),hunter:String(q?.hunter||''),color:PCOL.includes(q?.color)?q.color:PCOL[0],
     pts:(Array.isArray(q?.pts)?q.pts:[]).filter(x=>Array.isArray(x)&&isFinite(x[0])&&isFinite(x[1])).slice(0,300).map(x=>[+x[0],+x[1]])})),
   deer:(Array.isArray(p.deer)?p.deer:[]).slice(0,30).map(q=>({does:cnt(q?.does),small:cnt(q?.small),large:cnt(q?.large),note:String(q?.note||'').slice(0,120),
-    pts:(Array.isArray(q?.pts)?q.pts:[]).filter(x=>Array.isArray(x)&&isFinite(x[0])&&isFinite(x[1])).slice(0,300).map(x=>[+x[0],+x[1]])}))}}
+    pts:(Array.isArray(q?.pts)?q.pts:[]).filter(x=>Array.isArray(x)&&isFinite(x[0])&&isFinite(x[1])).slice(0,300).map(x=>[+x[0],+x[1]])})),
+  shots:(Array.isArray(p.shots)?p.shots:[]).filter(s=>s&&isFinite(s.lat)&&isFinite(s.lng)).slice(0,40).map(s=>({lat:+s.lat,lng:+s.lng,kind:s.kind==='buck'?'buck':'doe',hunter:String(s.hunter||'').slice(0,40),points:cnt(s.points),note:String(s.note||'').slice(0,120)}))}}
 function cnt(v){return Math.max(0,Math.min(99,Math.round(+v||0)))}
 /* saved hunts: a list of {id, updated, plan} kept on this device; the open hunt saves itself on every change */
 const rid=()=>{const a=new Uint8Array(12);crypto.getRandomValues(a);return[...a].map(x=>x.toString(16).padStart(2,'0')).join('')};
@@ -137,8 +146,8 @@ function load(){const lv=location.hash.match(/^#h=([0-9a-f]{20,})/);
 function refresh(fit){sel=-1;moving=-1;if(mode!=='idle')setMode('idle');head();drawPins();if(fit&&M&&allPts().length)M.fit(allPts())}
 function openHunt(id){save();const e=getList().find(x=>x.id===id);if(!e)return;setCur(id);plan=norm(e.plan);refresh(true);toast('Opened '+plan.title);openSheet('hunts')}
 const today=()=>{const d=new Date();return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
-function newHunt(copy,o){o={hunters:true,stands:true,paths:true,people:true,deer:false,...(o||{})};const src=curMeta();save();const p=copy?norm(JSON.parse(JSON.stringify(plan))):blank();
-  if(copy){p.title=(o.title||plan.title+' (copy)').slice(0,60);if(!o.stands)p.stands=[];if(!o.paths)p.paths=[];if(!o.deer)p.deer=[];if(!o.hunters){p.roster=[];p.stands.forEach(s=>s.hunter='');p.paths.forEach(q=>q.hunter='')}}
+function newHunt(copy,o){o={hunters:true,stands:true,paths:true,people:true,deer:false,shots:false,...(o||{})};const src=curMeta();save();const p=copy?norm(JSON.parse(JSON.stringify(plan))):blank();
+  if(copy){p.title=(o.title||plan.title+' (copy)').slice(0,60);if(!o.stands)p.stands=[];if(!o.paths)p.paths=[];if(!o.deer)p.deer=[];if(!o.shots)p.shots=[];if(!o.hunters){p.roster=[];p.stands.forEach(s=>s.hunter='');p.paths.forEach(q=>q.hunter='')}}
   p.date=today();setCur(rid());plan=p;save();refresh(false);openSheet('hunt');toast(copy?'Copied with today’s date':'New hunt started for today');
   if(copy&&o.people){const me=myEmail(),ed=[...(src.editors||[])],vw=[...(src.viewers||[])];
     if(src.role&&src.role!=='owner'&&src.ownerEmail&&!ed.includes(src.ownerEmail))ed.push(src.ownerEmail);
@@ -152,7 +161,7 @@ function backup(){save();const b=new Blob([JSON.stringify({app:'hunt-stand-map',
 function getDel(){try{return JSON.parse(localStorage.getItem('hunt-del')||'{}')||{}}catch(e){return{}}}
 function putDel(d){try{localStorage.setItem('hunt-del',JSON.stringify(d))}catch(e){}}
 /* merge hunts from a backup (file or GitHub) into this phone: newest copy of each hunt wins, deleted hunts stay deleted */
-const pristine=p=>p.title==='Our hunt'&&!p.date&&!p.meet&&!p.roster.length&&!p.stands.length&&!p.paths.length&&!p.deer.length;
+const pristine=p=>p.title==='Our hunt'&&!p.date&&!p.meet&&!p.roster.length&&!p.stands.length&&!p.paths.length&&!p.deer.length&&!p.shots.length;
 function mergeIn(j){const blankCur=pristine(plan)?curId:'';const inc=(Array.isArray(j)?j:(j&&j.hunts)||[]).filter(x=>x&&x.id&&x.plan),del={...getDel(),...((j&&j.deleted)||{})};
   let l=getList(),n=0;inc.forEach(x=>{const i=l.findIndex(y=>y.id===x.id),e={id:String(x.id),updated:+x.updated||Date.now(),plan:norm(x.plan)};if(i<0){l.push(e);n++}else if(e.updated>(+l[i].updated||0)){l[i]=e;n++}});
   const before=l.length;l=l.filter(x=>!(del[x.id]&&del[x.id]>=(+x.updated||0)));n+=before-l.length;
@@ -253,6 +262,7 @@ let tt;function toast(t){const e=$('#toast');e.textContent=t;e.style.display='bl
 
 /* ---------- map engines (Google if key works, else Leaflet + Esri imagery) ---------- */
 function pinHTML(p){if(p.kind==='vtx')return'<div class="vtx"></div>';if(p.kind==='hoof')return`<div class="hoof" style="transform:rotate(${Math.round(+p.rot||0)}deg)">${p.antler?ANTLER:HOOF}</div>`.replace('class="hoof"',p.antler?'class="hoof ant"':'class="hoof"');
+  if(p.kind==='shot')return`<div class="pin shot${p.on?' on':''}${p.drag?' drag':''}"><b>${p.buck?RANTLER():RHOOF()}</b>${p.points?`<i class="pts">${esc(p.points)}</i>`:''}<span>${esc(p.label)}</span></div>`;
   if(p.kind==='dstart')return`<div class="pin dst${p.on?' on':''}"><b>${p.antler?ANTLER:HOOF}</b><span>${esc(p.label)}</span></div>`;if(p.kind==='vh')return`<div class="vh" style="border-color:${PCOL.includes(p.color)?p.color:'#000'}"></div>`;if(p.kind==='pstart')return`<div class="pin pst${p.on?' on':''}"><b style="background:${PCOL.includes(p.color)?p.color:PCOL[0]}">▶</b>${p.label?`<span class="${p.open?'o':''}">${esc(p.label)}</span>`:''}</div>`;
   return p.kind==='me'?'<div class="medot"></div>':`<div class="pin${p.kind==='meet'?' meet':''}${p.on?' on':''}${p.drag?' drag':''}"><b>${esc(p.n)}</b>${p.label?`<span class="${p.open?'o':''}">${esc(p.label)}</span>`:''}</div>`}
 function loadScript(src){return new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=no;document.head.appendChild(s)})}
@@ -303,7 +313,7 @@ const GERR={RefererNotAllowedMapError:'This web address isn’t allowed by your 
   MissingKeyMapError:'No key reached Google. Paste it again in Hunt details.',
   ApiTargetBlockedMapError:'Your key’s API restrictions don’t include Maps JavaScript API. Edit the key and add it.',
   ExpiredKeyMapError:'This key has expired or was deleted. Make a new one in the Cloud console.'};
-let gerr='';const VER='Version 26';
+let gerr='';const VER='Version 27';
 function note(t){let n=$('#note');if(!n){n=document.createElement('div');n.id='note';n.style.cssText='position:fixed;z-index:1150;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 64px);max-width:520px;margin:auto;background:#fbfaf5;color:#16190f;border-left:7px solid #ff5a0a;border-radius:12px;padding:12px 14px;box-shadow:0 4px 18px #0008;font-size:15px';document.body.appendChild(n)}
   n.innerHTML=`<b>Google Maps didn’t work</b><div style="margin:4px 0 8px">${esc(t)}</div><div class="muted small" style="margin-bottom:8px">Showing the free Esri satellite map for now. ${esc(VER)}${gerr?' · Google’s code: '+esc(gerr):''} · page address: ${esc(location.protocol+'//'+location.host)}</div><button id="noteX">OK</button>`;
   $('#noteX').onclick=()=>n.remove()}
@@ -327,6 +337,10 @@ async function startMap(){const key=(GOOGLE_KEY||(()=>{try{return localStorage.g
 const allPts=()=>[...plan.stands,...(plan.meet?[plan.meet]:[]),...plan.paths.flatMap(q=>q.pts.map(([lat,lng])=>({lat,lng})))];
 const ANTLER='<svg viewBox="-10 -10 20 20" width="32" height="32" aria-hidden="true"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M-1.2 7C-4.2 4-5.8-1-4.6-8.8M-5.1-2.6-8.6-5.2M-5-6.2-8.2-9.4M-3.6 2.4-1.6-1.8M1.2 7C4.2 4 5.8-1 4.6-8.8M5.1-2.6 8.6-5.2M5-6.2 8.2-9.4M3.6 2.4 1.6-1.8" stroke="#f5e6cc" stroke-width="4.4"/><path d="M-1.2 7C-4.2 4-5.8-1-4.6-8.8M-5.1-2.6-8.6-5.2M-5-6.2-8.2-9.4M-3.6 2.4-1.6-1.8M1.2 7C4.2 4 5.8-1 4.6-8.8M5.1-2.6 8.6-5.2M5-6.2 8.2-9.4M3.6 2.4 1.6-1.8" stroke="#3a2413" stroke-width="2.5"/></g></svg>';
 const deerIcon=q=>q&&q.large>0?ANTLER:HOOF;
+const RHOOF=()=>HOOF.replace('fill="#3a2413"','fill="#d70015"').replace('stroke="#f5e6cc"','stroke="#fff"'),RANTLER=()=>ANTLER.replace('stroke="#3a2413"','stroke="#d70015"').replace('stroke="#f5e6cc"','stroke="#fff"');
+const shotIcon=s=>s.kind==='buck'?RANTLER():RHOOF();
+const shotText=s=>s.kind==='buck'?'Buck'+(s.points?' · '+s.points+' point'+(s.points>1?'s':''):''):'Doe';
+function shotTap(k){if(mode!=='idle')return;ssel=k;sel=psel=dsel=-1;drawPins();openSheet('sedit',k)}
 const DEERC='#e8b878',HOOF='<svg viewBox="-10 -10 20 20" width="24" height="24" aria-hidden="true"><path d="M-1.4-9.2C-4.6-5.2-6.6-.6-6.2 3.4C-5.9 6.9-4 8.9-2.3 8.6C-.9 8.3-.5 6.6-.6 4.8L-.8-5.4Z M1.4-9.2C4.6-5.2 6.6-.6 6.2 3.4C5.9 6.9 4 8.9 2.3 8.6C.9 8.3.5 6.6.6 4.8L.8-5.4Z" fill="#3a2413" stroke="#f5e6cc" stroke-width="1.2" stroke-linejoin="round"/></svg>';
 function brg(a,b){const r=Math.PI/180,y=Math.sin((b.lng-a.lng)*r)*Math.cos(b.lat*r),x=Math.cos(a.lat*r)*Math.sin(b.lat*r)-Math.sin(a.lat*r)*Math.cos(b.lat*r)*Math.cos((b.lng-a.lng)*r);return(Math.atan2(y,x)/r+360)%360}
 /* hoof prints spaced along a deer path, each turned to face the direction of travel */
@@ -349,11 +363,13 @@ function drawPins(){if(!M)return;const mine=myName(),list=plan.stands.map((s,i)=
   plan.deer.forEach((q,k)=>{const ant=q.large>0;hoofs(q).forEach(f=>list.push({kind:'hoof',...f,antler:ant}));if(q.pts.length)list.push({id:'D'+k,kind:'dstart',lat:q.pts[0][0],lng:q.pts[0][1],label:deerShort(q),on:k===dsel,antler:ant});
     if(k===ddraw)q.pts.forEach(([lat,lng])=>list.push({kind:'vtx',lat,lng}));
     if(k===dsel&&sheet==='dedit'&&canDrag())q.pts.forEach(([lat,lng],j)=>list.push({id:'x'+k+'_'+j,kind:'vh',lat,lng,color:DEERC,drag:true}))});
+  plan.shots.forEach((s,k)=>list.push({id:'S'+k,kind:'shot',lat:s.lat,lng:s.lng,buck:s.kind==='buck',points:s.kind==='buck'&&s.points?s.points:0,label:s.hunter.trim()||'who shot it?',on:k===ssel,drag:k===ssel&&canDrag()}));
   if(me)list.push({kind:'me',lat:me.lat,lng:me.lng});
   drawLines();M.set(list)}
 /* a stand pin or path point was dragged; fin=true when the finger lifts */
 function pinDrag(id,lat,lng,fin){if(isRO())return;
   if(typeof id==='number'){const s=plan.stands[id];if(!s)return;s.lat=lat;s.lng=lng;if(fin){save();drawPins();if(sheet==='edit'&&sel===id)openSheet('edit',id)}return}
+  const sm=/^S(\d+)$/.exec(String(id));if(sm){const k=+sm[1],s=plan.shots[k];if(!s)return;s.lat=lat;s.lng=lng;if(fin){save();drawPins()}return}
   const dm=/^x(\d+)_(\d+)$/.exec(String(id));if(dm){const k=+dm[1],q=plan.deer[k];if(!q||!q.pts[+dm[2]])return;q.pts[+dm[2]]=[lat,lng];drawLines();if(fin){save();drawPins();if(sheet==='dedit'&&dsel===k)openSheet('dedit',k)}return}
   const m=/^v(\d+)_(\d+)$/.exec(String(id));if(!m)return;const k=+m[1],q=plan.paths[k];if(!q||!q.pts[+m[2]])return;q.pts[+m[2]]=[lat,lng];drawLines();
   if(fin){save();drawPins();if(sheet==='pedit'&&psel===k)openSheet('pedit',k)}}
@@ -361,6 +377,8 @@ function pinDrag(id,lat,lng,fin){if(isRO())return;
 /* ---------- interactions ---------- */
 function tap(lat,lng){
   if(moving>=0){plan.stands[moving].lat=lat;plan.stands[moving].lng=lng;const i=moving;moving=-1;setMode('idle');commit();openEdit(i);toast('Stand moved');return}
+  if(mode==='shot'){if(plan.shots.length>=40){setMode('idle');return toast('40 is the limit')}const last=plan.shots[plan.shots.length-1];plan.shots.push({lat,lng,kind:last?last.kind:'doe',hunter:'',points:0,note:''});
+    ssel=plan.shots.length-1;setMode('idle');commit();openSheet('sedit',ssel);return}
   if(mode==='deer'&&plan.deer[ddraw]){const q=plan.deer[ddraw];if(q.pts.length>=300)return toast('That deer path is at its limit — tap Done');q.pts.push([lat,lng]);save();drawPins();setMode('deer');return}
   if(mode==='path'&&plan.paths[drawing]){const q=plan.paths[drawing];if(q.pts.length>=300)return toast('That path is at its limit — tap Done');q.pts.push([lat,lng]);save();drawPins();setMode('path');return}
   if(mode==='meet'){plan.meet={lat,lng};setMode('idle');commit();openSheet('hunt');return}
@@ -368,17 +386,17 @@ function tap(lat,lng){
     plan.stands.push({lat,lng,name:'',hunter:'',note:''});sel=plan.stands.length-1;commit();setMode('add');return}
   if(sheet&&!sheetMin)closeSheet()}
 function pathTap(k){if(mode!=='idle')return;psel=k;sel=-1;drawPins();openSheet('pedit',k)}
-function pinTap(id){if(typeof id==='string'&&(id[0]==='v'||id[0]==='x'))return;if(typeof id==='string'&&id[0]==='D'){if(mode==='idle')deerTap(+id.slice(1));return}if(typeof id==='string'&&id[0]==='p'){if(mode==='idle')pathTap(+id.slice(1));return}if(id==='meet'){isRO()?toast('Meeting spot'):openSheet('hunt');return}sel=id;drawPins();isRO()?openSheet('mine',id):openEdit(id)}
-function setMode(m){mode=m;const on=m!=='idle';$('#mode').hidden=!on;$('#bAdd').hidden=$('#bPath').hidden=$('#bDeer').hidden=isRO();$('#bUndo').hidden=m!=='path'&&m!=='deer';
-  const dOn=m==='deer';$('#bDeer').classList.toggle('on',dOn);$('#bDeer').setAttribute('aria-pressed',dOn);const dq=plan.deer[ddraw];
+function pinTap(id){if(typeof id==='string'&&(id[0]==='v'||id[0]==='x'))return;if(typeof id==='string'&&id[0]==='S'){if(mode==='idle')shotTap(+id.slice(1));return}if(typeof id==='string'&&id[0]==='D'){if(mode==='idle')deerTap(+id.slice(1));return}if(typeof id==='string'&&id[0]==='p'){if(mode==='idle')pathTap(+id.slice(1));return}if(id==='meet'){isRO()?toast('Meeting spot'):openSheet('hunt');return}sel=id;drawPins();isRO()?openSheet('mine',id):openEdit(id)}
+function setMode(m){mode=m;const on=m!=='idle';$('#mode').hidden=!on;$('#bAdd').hidden=$('#bPath').hidden=$('#bDeer').hidden=$('#bShot').hidden=isRO();$('#bUndo').hidden=m!=='path'&&m!=='deer';
+  const dOn=m==='deer',shOn=m==='shot';$('#bShot').classList.toggle('on',shOn);$('#bShot').setAttribute('aria-pressed',shOn);$('#bDeer').classList.toggle('on',dOn);$('#bDeer').setAttribute('aria-pressed',dOn);const dq=plan.deer[ddraw];
   const sOn=m==='add'&&moving<0,pOn=m==='path';$('#bAdd').classList.toggle('on',sOn);$('#bPath').classList.toggle('on',pOn);$('#bAdd').setAttribute('aria-pressed',sOn);$('#bPath').setAttribute('aria-pressed',pOn);
   const q=plan.paths[drawing];
-  $('#modeT').textContent=moving>=0?`Tap the new spot for #${moving+1}`:m==='meet'?'Tap the meeting spot':m==='deer'?(dq&&dq.pts.length?`Deer path: ${dq.pts.length} point${dq.pts.length>1?'s':''} · ${fmtD(plen(dq))}`:'Tap where the deer came from'):m==='path'?(q&&q.pts.length?`Path: ${q.pts.length} point${q.pts.length>1?'s':''} · ${fmtD(plen(q))}`:'Tap where the walk starts'):`Tap to place stand #${plan.stands.length+1}`;
+  $('#modeT').textContent=moving>=0?`Tap the new spot for #${moving+1}`:m==='meet'?'Tap the meeting spot':m==='shot'?'Tap where the deer was shot':m==='deer'?(dq&&dq.pts.length?`Deer path: ${dq.pts.length} point${dq.pts.length>1?'s':''} · ${fmtD(plen(dq))}`:'Tap where the deer came from'):m==='path'?(q&&q.pts.length?`Path: ${q.pts.length} point${q.pts.length>1?'s':''} · ${fmtD(plen(q))}`:'Tap where the walk starts'):`Tap to place stand #${plan.stands.length+1}`;
   if(on&&sheet)closeSheet();drawPins()}
 function commit(){save();drawPins();head();if(sheet==='list')openSheet('list');if(sheet==='share')openSheet('share')}
 function head(){$('#ttl').textContent=plan.title+(plan.date?' · '+fmtDate(plan.date):'');document.title=plan.title;
   const w=$('#wind');w.hidden=!plan.wind;if(plan.wind)w.innerHTML=`<svg width="20" height="20" viewBox="-10 -10 20 20" style="transform:rotate(${(DIRS.indexOf(plan.wind)-1)*45+180}deg)"><path d="M0-8V7M-4 3L0 8 4 3" stroke="#9fd0ff" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg>Wind ${plan.wind}`;
-  $('#bAdd').hidden=$('#bPath').hidden=$('#bDeer').hidden=isRO()}
+  $('#bAdd').hidden=$('#bPath').hidden=$('#bDeer').hidden=$('#bShot').hidden=isRO()}
 const myName=()=>{try{return localStorage.getItem('hunt-me')||''}catch(e){return''}};
 
 /* ---------- sheets ---------- */
@@ -396,9 +414,9 @@ let lastTab='list';const TABN={hunts:'Hunts',hunt:'Details',list:'Stands'};
 function tabsFor(){return view?['list']:isRO()?['hunts','list']:['hunts','hunt','list']}
 let sheetMin=false;
 function setMin(on){sheetMin=on;const S=$('#sheet');S.classList.toggle('min',on);if(on)S.scrollTop=0;const b=S.querySelector('[data-min]');if(b){b.textContent=on?'▴':'▾';b.setAttribute('aria-label',on?'Expand panel':'Minimize panel')}}
-function closeSheet(){setMin(false);$('#sheet').classList.remove('open');sheet='';if(sel>=0||psel>=0||dsel>=0){sel=-1;psel=-1;dsel=-1;drawPins()}}
+function closeSheet(){setMin(false);$('#sheet').classList.remove('open');sheet='';if(sel>=0||psel>=0||dsel>=0||ssel>=0){sel=-1;psel=-1;dsel=-1;ssel=-1;drawPins()}}
 function openEdit(i){openSheet('edit',i)}
-function openSheet(kind,i){const S=$('#sheet'),same=sheet===kind&&S.classList.contains('open'),keep=same?S.scrollTop:0;const ed=k=>k==='edit'||k==='pedit'||k==='dedit';if(!(ed(sheet)&&ed(kind)&&S.classList.contains('open')))setMin(false);sheet=kind;delArm=-1;let h='';
+function openSheet(kind,i){const S=$('#sheet'),same=sheet===kind&&S.classList.contains('open'),keep=same?S.scrollTop:0;const ed=k=>k==='edit'||k==='pedit'||k==='dedit'||k==='sedit';if(!(ed(sheet)&&ed(kind)&&S.classList.contains('open')))setMin(false);sheet=kind;delArm=-1;let h='';
   const X='<button data-x aria-label="Close">✕</button>';
   if(kind==='list'){const n=plan.stands.length;
     h=`<div class="sh"><h2>Stands (${n}/${MAX})</h2>${X}</div>`+(n?plan.stands.map((s,i)=>`<div class="row" data-go="${i}"><span class="num">${i+1}</span><div class="t"><b>${esc(sName(s,i))}</b><span class="${s.hunter.trim()?'':'opn'}">${esc(s.hunter.trim()||'Open')}</span></div><span class="muted small">${esc(fromMeet(s))}</span></div>`).join('')
@@ -413,6 +431,19 @@ function openSheet(kind,i){const S=$('#sheet'),same=sheet===kind&&S.classList.co
   if(kind==='list'){const nd=plan.deer.length,t=deerTotals();
     if(nd||!isRO())h+=`<h2 class="sec">Deer seen (${nd})</h2>`+(nd?`<p class="small" style="margin:0 0 4px"><b>Total:</b> ${esc(deerLabel({...t})==='deer path'?'none counted yet':deerLabel({...t}))}</p>`+plan.deer.map((q,k)=>`<div class="row" data-dgo="${k}"><span class="hoofic">${deerIcon(q)}</span><div class="t"><b>${esc(deerLabel(q))}</b>${q.note?`<span class="muted small">${esc(q.note)}</span>`:''}</div><span class="muted small">${fmtD(plen(q))}</span></div>`).join('')
       :'<p class="muted">After the hunt, tap <b>+ Deer</b> and trace where deer went.</p>')}
+  if(kind==='list'){const ns=plan.shots.length;
+    if(ns||!isRO()){const bk=plan.shots.filter(s=>s.kind==='buck').length;h+=`<h2 class="sec">Deer shot (${ns})</h2>`+(ns?`<p class="small" style="margin:0 0 4px"><b>Total:</b> ${esc(plural(ns-bk,'doe','does')+' · '+plural(bk,'buck','bucks'))}</p>`+
+      plan.shots.map((s,k)=>`<div class="row" data-sgo="${k}"><span class="shotic">${shotIcon(s)}</span><div class="t"><b>${esc(shotText(s))}</b><span class="${s.hunter.trim()?'':'opn'}">${esc(s.hunter.trim()?'Shot by '+s.hunter.trim():'Who shot it?')}</span>${s.note?`<span class="muted small" style="display:block">${esc(s.note)}</span>`:''}</div></div>`).join('')
+      :'<p class="muted">Tap <b>+ Shot</b>, then tap where a deer was taken.</p>')}}
+  if(kind==='sedit'){const s=plan.shots[i];if(!s)return closeSheet();ssel=i;sel=psel=dsel=-1;drawPins();
+    h=`<div class="sh"><h2><span class="shotic">${shotIcon(s)}</span> ${esc(shotText(s))}</h2>${X}</div>`+(isRO()?
+      `<div class="mine" style="border-left-color:#d70015"><div class="muted small">Shot by</div><h2>${esc(s.hunter.trim()||'Unknown')}</h2>${s.note?`<div>${esc(s.note)}</div>`:''}</div>`:
+      `<div class="seg" role="group" aria-label="Doe or buck"><button data-sk="doe" class="${s.kind==='doe'?'on':''}" aria-pressed="${s.kind==='doe'}">Doe</button><button data-sk="buck" class="${s.kind==='buck'?'on':''}" aria-pressed="${s.kind==='buck'}">Buck</button></div>
+      ${s.kind==='buck'?`<div class="cnt"><span>Points</span><button data-sp="-1" aria-label="Fewer points">−</button><b id="sP">${s.points}</b><button data-sp="1" aria-label="More points">+</button></div>`:''}
+      <label for="sH">Shot by</label><input id="sH" list="roster" value="${esc(s.hunter)}" placeholder="Hunter’s name"><datalist id="roster">${names().map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
+      <label for="sN">Note</label><input id="sN" value="${esc(s.note)}" placeholder="Recovered 80 yd north" maxlength="120">
+      <p class="muted small">Drag the pin on the map to move it.</p>`)+
+    `<div class="acts">${isRO()?'':'<button data-sdel>Delete</button>'}<button data-list>All stands &amp; paths</button></div>`}
   if(kind==='dedit'){const q=plan.deer[i];if(!q)return closeSheet();dsel=i;sel=psel=-1;drawPins();
     const st=(k,l)=>`<div class="cnt"><span>${l}</span><button data-dc="${k}" data-dv="-1" aria-label="Fewer ${l}">−</button><b id="dc_${k}">${q[k]}</b><button data-dc="${k}" data-dv="1" aria-label="More ${l}">+</button></div>`;
     h=`<div class="sh"><h2><span class="hoofic" id="dIcon">${deerIcon(q)}</span> Deer path</h2>${X}</div>`+(isRO()?
@@ -468,7 +499,7 @@ function openSheet(kind,i){const S=$('#sheet'),same=sheet===kind&&S.classList.co
     h=`<div class="sh"><h2>Copy hunt</h2>${X}</div>
     <label for="cT">Name of the copy</label><input id="cT" value="${esc((plan.title+' (copy)').slice(0,60))}" maxlength="60">
     <label>Include</label>
-    ${cb('cH','Hunters and their assignments',hn)}${cb('cS','Stands',plan.stands.length)}${cb('cP','Walker paths',plan.paths.length)}${plan.deer.length?`<label class="ck"><input type="checkbox" id="cD"> <span>Deer seen <span class="muted">(${plan.deer.length})</span></span></label>`:''}
+    ${cb('cH','Hunters and their assignments',hn)}${cb('cS','Stands',plan.stands.length)}${cb('cP','Walker paths',plan.paths.length)}${plan.deer.length?`<label class="ck"><input type="checkbox" id="cD"> <span>Deer seen <span class="muted">(${plan.deer.length})</span></span></label>`:''}${plan.shots.length?`<label class="ck"><input type="checkbox" id="cK"> <span>Deer shot <span class="muted">(${plan.shots.length})</span></span></label>`:''}
     ${cb('cE','Share with the same people',ppl,!ppl||!fbUser)}${!fbUser&&ppl?'<p class="muted small" style="margin:0">Sign in to share the copy.</p>':!ppl?'<p class="muted small" style="margin:0">This hunt isn’t shared with anyone.</p>':''}
     <p class="muted small">The meeting spot and wind come along too. The date is set to today; change it under Details.</p>
     <div class="acts"><button class="go" data-docopy>Make copy</button><button data-hunts>Cancel</button></div>`}
@@ -481,18 +512,23 @@ function openSheet(kind,i){const S=$('#sheet'),same=sheet===kind&&S.classList.co
     `<div class="acts"><button data-list>All stands</button><button data-copyplan>Edit my own copy</button></div>`}
   const tb=tabsFor();if(tb.length>1&&tb.includes(kind)){lastTab=kind;
     h=`<div class="tabs" role="tablist">${tb.map(t=>`<button role="tab" data-tab="${t}" class="${t===kind?'on':''}" aria-selected="${t===kind}">${TABN[t]}</button>`).join('')}${X}</div>`+h.replace(X,'')}
-  if(kind==='edit'||kind==='pedit'||kind==='dedit')h=h.replace(X,`<span class="end"><button data-min aria-label="${sheetMin?'Expand panel':'Minimize panel'}">${sheetMin?'▴':'▾'}</button>${X}</span>`);
+  if(kind==='edit'||kind==='pedit'||kind==='dedit'||kind==='sedit')h=h.replace(X,`<span class="end"><button data-min aria-label="${sheetMin?'Expand panel':'Minimize panel'}">${sheetMin?'▴':'▾'}</button>${X}</span>`);
   S.innerHTML=h;S.classList.add('open');S.scrollTop=sheetMin?0:keep}
 function groupText(){const o=[plan.title+(plan.date?' — '+fmtDate(plan.date):'')];if(plan.meet)o.push('Meet: '+pinURL(plan.meet));if(plan.wind)o.push('Wind from '+plan.wind);o.push('');
   plan.stands.forEach((s,i)=>o.push(`#${i+1} ${sName(s,i)} — ${s.hunter.trim()||'OPEN'}${s.note?' ('+s.note+')':''}\n${navURL(s)}`));
   if(plan.paths.length){o.push('','Walkers:');plan.paths.forEach((q,k)=>{const s=pStart(q);o.push(`${PNAMES[PCOL.indexOf(q.color)]} path${q.name.trim()?' "'+q.name.trim()+'"':''} — ${q.hunter.trim()||'OPEN'} (${fmtD(plen(q))})${s?'\nStart: '+navURL(s):''}`)})}
+  if(plan.shots.length){o.push('','Deer shot:');plan.shots.forEach(s=>o.push(`${s.hunter.trim()||'Unknown'} — ${shotText(s).toLowerCase()}${s.note?' ('+s.note+')':''}`))}
   if(plan.deer.length){const t=deerTotals();o.push('',`Deer seen: ${deerLabel(t)==='deer path'?plan.deer.length+' deer paths':deerLabel(t)}`)}
   return o.join('\n')}
 async function copy(id,b){const t=$('#'+id),old=b.textContent;try{await navigator.clipboard.writeText(t.value)}catch(e){t.focus();t.select();try{document.execCommand('copy')}catch(x){}}b.textContent='Copied';setTimeout(()=>b.textContent=old,1600)}
 
-$('#sheet').addEventListener('click',e=>{const b=e.target.closest('button,[data-go],[data-open],[data-pgo],[data-dgo]');if(!b)return;const d=b.dataset;
+$('#sheet').addEventListener('click',e=>{const b=e.target.closest('button,[data-go],[data-open],[data-pgo],[data-dgo],[data-sgo]');if(!b)return;const d=b.dataset;
   if(d.rm){if(b.textContent!=='Delete?'){b.textContent='Delete?';return}delHunt(d.rm);return}
   if(d.open){if(d.open!==curId)openHunt(d.open);else openSheet('hunt');return}
+  if(d.sgo!=null){const k=+d.sgo,s=plan.shots[k];if(s&&M)M.go(s,16);ssel=k;openSheet('sedit',k);return}
+  if(d.sk){const s=plan.shots[ssel];if(!s||isRO())return;s.kind=d.sk==='buck'?'buck':'doe';save();drawPins();return openSheet('sedit',ssel)}
+  if(d.sp){const s=plan.shots[ssel];if(!s||isRO())return;s.points=cnt(s.points+(+d.sp||0));save();const el=document.getElementById('sP');if(el)el.textContent=s.points;const t=document.querySelector('#sheet .sh h2');if(t)t.lastChild.textContent=' '+shotText(s);drawPins();return}
+  if('sdel' in d){if(b.textContent!=='Tap again to delete'){b.textContent='Tap again to delete';return}plan.shots.splice(ssel,1);ssel=-1;commit();openSheet('list');return}
   if(d.dgo!=null){const k=+d.dgo,q=plan.deer[k];if(q&&M&&q.pts.length)M.fit(q.pts.map(([lat,lng])=>({lat,lng})));dsel=k;openSheet('dedit',k);return}
   if(d.dc&&['does','small','large'].includes(d.dc)){const q=plan.deer[dsel];if(!q||isRO())return;q[d.dc]=cnt(q[d.dc]+(+d.dv||0));save();const el=document.getElementById('dc_'+d.dc);if(el)el.textContent=q[d.dc];const ic=document.getElementById('dIcon');if(ic)ic.innerHTML=deerIcon(q);drawPins();return}
   if('dext' in d){ddraw=dsel;setMode('deer');return}
@@ -510,7 +546,7 @@ $('#sheet').addEventListener('click',e=>{const b=e.target.closest('button,[data-
   if(d.prm){if(b.textContent!=='Remove?'){b.textContent='Remove?';return}const em=d.prm;return peopleChange((ed,vw)=>[ed.filter(x=>x!==em),vw.filter(x=>x!==em)],`Stopped sharing with ${em}`)}
   if('signin' in d)return cloudSignIn();if('signout' in d){fb&&fb.auth.signOut();toast('Signed out — your hunts stay on this phone');return}
   if('new' in d)return newHunt(false);if('dup' in d)return openSheet('copy');
-  if('docopy' in d){const c=id=>{const e=document.getElementById(id);return!!(e&&e.checked)};return newHunt(true,{title:($('#cT').value||'').trim(),hunters:c('cH'),stands:c('cS'),paths:c('cP'),people:c('cE'),deer:c('cD')})}if('backup' in d)return backup();if('hunts' in d)return openSheet('hunts');
+  if('docopy' in d){const c=id=>{const e=document.getElementById(id);return!!(e&&e.checked)};return newHunt(true,{title:($('#cT').value||'').trim(),hunters:c('cH'),stands:c('cS'),paths:c('cP'),people:c('cE'),deer:c('cD'),shots:c('cK')})}if('backup' in d)return backup();if('hunts' in d)return openSheet('hunts');
   if('min' in d)return setMin(!sheetMin);
   if('x' in d)closeSheet();else if('list' in d)openSheet('list');else if('hunt' in d)openSheet('hunt');else if('mineopen' in d)openSheet('mine');
   else if(d.go!=null){const i=+d.go,s=plan.stands[i];sel=i;drawPins();M&&M.go(s,16);isRO()?openSheet('mine',i):openEdit(i)}
@@ -523,6 +559,7 @@ $('#sheet').addEventListener('click',e=>{const b=e.target.closest('button,[data-
 $('#sheet').addEventListener('click',e=>{if(sheetMin&&e.target.closest('.sh')&&!e.target.closest('button'))setMin(false)});
 $('#sheet').addEventListener('change',e=>{if(e.target.id==='rf'&&e.target.files[0])restore(e.target.files[0])});
 $('#sheet').addEventListener('input',e=>{const t=e.target,s=plan.stands[sel];
+  const sq=plan.shots[ssel];if(sq&&(t.id==='sH'||t.id==='sN')){if(t.id==='sH')sq.hunter=t.value.slice(0,40);else sq.note=t.value.slice(0,120);save();drawPins();return}
   const dq=plan.deer[dsel];if(t.id==='dN'&&dq){dq.note=t.value.slice(0,120);save();return}
   const q=plan.paths[psel];if(t.id==='pN'&&q)q.name=t.value;else if(t.id==='pH'&&q)q.hunter=t.value;else
   if(t.id==='eN'&&s)s.name=t.value;else if(t.id==='eH'&&s)s.hunter=t.value;else if(t.id==='eO'&&s)s.note=t.value;
@@ -544,9 +581,11 @@ $('#bAdd').onclick=()=>{if(mode==='add'&&moving<0)return finishMode(true);if(mod
 $('#bPath').onclick=()=>{if(mode==='path')return finishMode(true);if(mode!=='idle')finishMode(false);if(plan.paths.length>=MAX)return toast('20 paths is the limit');const used=plan.paths.map(q=>q.color);
   plan.paths.push({name:'',hunter:'',color:PCOL.find(c=>!used.includes(c))||PCOL[plan.paths.length%PCOL.length],pts:[]});drawing=plan.paths.length-1;psel=-1;setMode('path')};
 $('#bUndo').onclick=()=>{const q=mode==='deer'?plan.deer[ddraw]:plan.paths[drawing];if(q&&q.pts.length){q.pts.pop();save();setMode(mode)}};
+$('#bShot').onclick=()=>{if(mode==='shot')return finishMode(false);if(mode!=='idle')finishMode(false);setMode('shot')};
 $('#bDeer').onclick=()=>{if(mode==='deer')return finishMode(true);if(mode!=='idle')finishMode(false);if(plan.deer.length>=30)return toast('30 deer paths is the limit');
   plan.deer.push({does:0,small:0,large:0,note:'',pts:[]});ddraw=plan.deer.length-1;dsel=-1;setMode('deer')};
-function finishMode(show){if(mode==='deer'){const k=ddraw;ddraw=-1;const q=plan.deer[k];
+function finishMode(show){if(mode==='shot'){setMode('idle');head();return}
+  if(mode==='deer'){const k=ddraw;ddraw=-1;const q=plan.deer[k];
     if(!q||q.pts.length<2){if(q)plan.deer.splice(k,1);setMode('idle');commit();if(q&&q.pts.length)toast('A deer path needs at least 2 points');return}
     setMode('idle');commit();if(show)openSheet('dedit',k);return}
   if(mode==='path'){const k=drawing;drawing=-1;const q=plan.paths[k];
