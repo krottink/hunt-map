@@ -45,7 +45,7 @@ label{display:block;font-size:14px;font-weight:600;color:var(--mute);margin:10px
 .row{display:flex;gap:10px;align-items:center;padding:10px 4px;border-bottom:1px solid var(--line);cursor:pointer}
 .row .t{flex:1}.row .t b{display:block}
 .num{flex:none;width:34px;height:34px;border-radius:50%;background:var(--org);color:#1a0a00;font:700 17px "Barlow Condensed",sans-serif;display:grid;place-items:center}
-.open{color:#c0410a;font-weight:600}.muted{color:var(--mute)}.small{font-size:14px}
+.opn{color:#d70015;font-weight:700}.muted{color:var(--mute)}.small{font-size:14px}
 .warn{color:#c0410a;font-size:14px;font-weight:600;margin:4px 0}
 .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
@@ -57,7 +57,7 @@ textarea{min-height:150px;font-size:15px}
 .pin{position:absolute;left:-17px;top:-17px;display:flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap;pointer-events:auto}
 .pin b{width:34px;height:34px;border-radius:50%;background:var(--org);border:2px solid #1a0a00;display:grid;place-items:center;font:700 17px "Barlow Condensed",sans-serif;color:#1a0a00;box-shadow:0 2px 6px #0008}
 .pin span{color:#fff;font-weight:600;font-size:14px;text-shadow:0 0 3px #000,0 0 3px #000,0 0 6px #000}
-.pin span.o{color:#ffc29e}
+.pin span.o{color:#ff453a;font-weight:700;text-shadow:0 0 2px #000,0 0 4px #000,0 0 6px #000,0 0 8px #000}
 .pin.on b{outline:3px solid #fff;transform:scale(1.15)}
 .pin.meet b{border-radius:7px;background:#fff;font-size:14px}
 .pin.pst{left:-13px;top:-13px}.pin.pst b{width:26px;height:26px;font-size:12px;color:#000}
@@ -225,7 +225,7 @@ const pName=(q,k)=>q.name.trim()||PNAMES[PCOL.indexOf(q.color)]+' path';
 let tt;function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(tt);tt=setTimeout(()=>e.style.display='none',2200)}
 
 /* ---------- map engines (Google if key works, else Leaflet + Esri imagery) ---------- */
-function pinHTML(p){if(p.kind==='vtx')return'<div class="vtx"></div>';if(p.kind==='pstart')return`<div class="pin pst${p.on?' on':''}"><b style="background:${PCOL.includes(p.color)?p.color:PCOL[0]}">▶</b>${p.label?`<span>${esc(p.label)}</span>`:''}</div>`;
+function pinHTML(p){if(p.kind==='vtx')return'<div class="vtx"></div>';if(p.kind==='pstart')return`<div class="pin pst${p.on?' on':''}"><b style="background:${PCOL.includes(p.color)?p.color:PCOL[0]}">▶</b>${p.label?`<span class="${p.open?'o':''}">${esc(p.label)}</span>`:''}</div>`;
   return p.kind==='me'?'<div class="medot"></div>':`<div class="pin${p.kind==='meet'?' meet':''}${p.on?' on':''}"><b>${esc(p.n)}</b>${p.label?`<span class="${p.open?'o':''}">${esc(p.label)}</span>`:''}</div>`}
 function loadScript(src){return new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=no;document.head.appendChild(s)})}
 function googleEngine(onTap,onPin,onLine){
@@ -268,7 +268,7 @@ const GERR={RefererNotAllowedMapError:'This web address isn’t allowed by your 
   MissingKeyMapError:'No key reached Google. Paste it again in Hunt details.',
   ApiTargetBlockedMapError:'Your key’s API restrictions don’t include Maps JavaScript API. Edit the key and add it.',
   ExpiredKeyMapError:'This key has expired or was deleted. Make a new one in the Cloud console.'};
-let gerr='';const VER='Version 16';
+let gerr='';const VER='Version 17';
 function note(t){let n=$('#note');if(!n){n=document.createElement('div');n.id='note';n.style.cssText='position:fixed;z-index:1150;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 64px);max-width:520px;margin:auto;background:#fbfaf5;color:#16190f;border-left:7px solid #ff5a0a;border-radius:12px;padding:12px 14px;box-shadow:0 4px 18px #0008;font-size:15px';document.body.appendChild(n)}
   n.innerHTML=`<b>Google Maps didn’t work</b><div style="margin:4px 0 8px">${esc(t)}</div><div class="muted small" style="margin-bottom:8px">Showing the free Esri satellite map for now. ${esc(VER)}${gerr?' · Google’s code: '+esc(gerr):''} · page address: ${esc(location.protocol+'//'+location.host)}</div><button id="noteX">OK</button>`;
   $('#noteX').onclick=()=>n.remove()}
@@ -292,7 +292,7 @@ async function startMap(){const key=(GOOGLE_KEY||(()=>{try{return localStorage.g
 const allPts=()=>[...plan.stands,...(plan.meet?[plan.meet]:[]),...plan.paths.flatMap(q=>q.pts.map(([lat,lng])=>({lat,lng})))];
 function drawPins(){if(!M)return;const mine=myName(),list=plan.stands.map((s,i)=>({id:i,lat:s.lat,lng:s.lng,n:i+1,label:s.hunter.trim()||'open',open:!s.hunter.trim(),on:i===sel||(mine&&s.hunter.trim()===mine)}));
   if(plan.meet)list.push({id:'meet',kind:'meet',lat:plan.meet.lat,lng:plan.meet.lng,n:'M',label:'Meet'});
-  plan.paths.forEach((q,k)=>{const s=pStart(q);if(s)list.push({id:'p'+k,kind:'pstart',lat:s.lat,lng:s.lng,color:q.color,label:q.hunter.trim()||pName(q,k),on:k===psel});
+  plan.paths.forEach((q,k)=>{const s=pStart(q);if(s)list.push({id:'p'+k,kind:'pstart',lat:s.lat,lng:s.lng,color:q.color,label:q.hunter.trim()?q.hunter.trim():'open · '+pName(q,k),open:!q.hunter.trim(),on:k===psel});
     if(k===drawing)q.pts.forEach(([lat,lng])=>list.push({kind:'vtx',lat,lng}))});
   if(me)list.push({kind:'me',lat:me.lat,lng:me.lng});
   M.lines(plan.paths.map((q,k)=>({id:k,pts:q.pts,color:q.color,on:k===psel||k===drawing||(mine&&q.hunter.trim()===mine),click:mode==='idle'})).filter(x=>x.pts.length>1));M.set(list)}
@@ -334,14 +334,14 @@ function openEdit(i){openSheet('edit',i)}
 function openSheet(kind,i){const S=$('#sheet'),keep=sheet===kind&&S.classList.contains('open')?S.scrollTop:0;sheet=kind;delArm=-1;let h='';
   const X='<button data-x aria-label="Close">✕</button>';
   if(kind==='list'){const n=plan.stands.length;
-    h=`<div class="sh"><h2>Stands (${n}/${MAX})</h2>${X}</div>`+(n?plan.stands.map((s,i)=>`<div class="row" data-go="${i}"><span class="num">${i+1}</span><div class="t"><b>${esc(sName(s,i))}</b><span class="${s.hunter.trim()?'':'open'}">${esc(s.hunter.trim()||'Open')}</span></div><span class="muted small">${esc(fromMeet(s))}</span></div>`).join('')
+    h=`<div class="sh"><h2>Stands (${n}/${MAX})</h2>${X}</div>`+(n?plan.stands.map((s,i)=>`<div class="row" data-go="${i}"><span class="num">${i+1}</span><div class="t"><b>${esc(sName(s,i))}</b><span class="${s.hunter.trim()?'':'opn'}">${esc(s.hunter.trim()||'Open')}</span></div><span class="muted small">${esc(fromMeet(s))}</span></div>`).join('')
       :`<p class="muted">${isRO()?'No stands in this plan.':'Tap <b>+ Stand</b>, then tap the map where each stand is.'}</p>`);
     if(!isRO()){const ns=plan.stands.map(s=>s.hunter.trim()).filter(Boolean),w=[],dup=[...new Set(ns.filter((x,j)=>ns.indexOf(x)!==j))],un=plan.roster.filter(x=>!ns.includes(x)&&!plan.paths.some(q=>q.hunter.trim()===x));
       if(dup.length)w.push('On two stands: '+dup.join(', '));if(un.length)w.push('No stand or path yet: '+un.join(', '));
       h+=w.map(x=>`<div class="warn">${esc(x)}</div>`).join('')+`<div class="acts"><button data-hunt>Hunt details &amp; hunters</button></div>`}
     else h+=`<div class="acts"><button data-mineopen>Find my stand</button></div>`}
   if(kind==='list'){const np=plan.paths.length;
-    h+=`<h2 class="sec">Walker paths (${np})</h2>`+(np?plan.paths.map((q,k)=>`<div class="row" data-pgo="${k}"><span class="sw" style="background:${q.color}"></span><div class="t"><b>${esc(pName(q,k))}</b><span class="${q.hunter.trim()?'':'open'}">${esc(q.hunter.trim()||'Open')}</span></div><span class="muted small">${fmtD(plen(q))}</span></div>`).join('')
+    h+=`<h2 class="sec">Walker paths (${np})</h2>`+(np?plan.paths.map((q,k)=>`<div class="row" data-pgo="${k}"><span class="sw" style="background:${q.color}"></span><div class="t"><b>${esc(pName(q,k))}</b><span class="${q.hunter.trim()?'':'opn'}">${esc(q.hunter.trim()||'Open')}</span></div><span class="muted small">${fmtD(plen(q))}</span></div>`).join('')
       :`<p class="muted">${isRO()?'No walker paths in this plan.':'Tap <b>+ Path</b>, then tap along the route from start to finish.'}</p>`)}
   if(kind==='pedit'){const q=plan.paths[i];if(!q)return closeSheet();psel=i;sel=-1;drawPins();const s=pStart(q),ci=PCOL.indexOf(q.color);
     h=`<div class="sh"><h2><span class="sw" style="background:${q.color};width:22px;height:22px;border-radius:50%"></span> ${isRO()?esc(pName(q,i)):'Walker path'}</h2>${X}</div>`+(isRO()?
@@ -427,7 +427,12 @@ $('#sheet').addEventListener('input',e=>{const t=e.target,s=plan.stands[sel];
   else if(t.id==='hK'){try{localStorage.setItem('hunt-gkey',t.value.trim())}catch(x){}return}
   else if(t.id==='mS'){try{localStorage.setItem('hunt-me',t.value)}catch(x){}drawPins();openSheet('mine');const j=plan.stands.findIndex(s=>s.hunter.trim()===t.value);if(j>=0&&M)M.go(plan.stands[j],16);return}
   else return;save();drawPins();head()});
-$('#sheet').addEventListener('change',e=>{const pr=e.target.dataset&&e.target.dataset.prole;if(pr){const r=e.target.value;peopleChange((ed,vw)=>r==='editor'?[[...ed.filter(x=>x!==pr),pr],vw.filter(x=>x!==pr)]:[ed.filter(x=>x!==pr),[...vw.filter(x=>x!==pr),pr]],r==='editor'?`${pr} can now edit`:`${pr} can now only view`);return}
+$('#sheet').addEventListener('change',e=>{const t=e.target;
+  if((t.id==='eH'&&plan.stands[sel])||(t.id==='pH'&&plan.paths[psel])){const name=t.value.trim();if(!name)return;const key=name.toLowerCase(),moved=[];
+    plan.stands.forEach((s,k)=>{if(!(t.id==='eH'&&k===sel)&&s.hunter.trim().toLowerCase()===key){s.hunter='';moved.push(`stand #${k+1} ${sName(s,k)}`)}});
+    plan.paths.forEach((q,k)=>{if(!(t.id==='pH'&&k===psel)&&q.hunter.trim().toLowerCase()===key){q.hunter='';moved.push(pName(q,k))}});
+    if(moved.length){save();drawPins();toast(`${name} moved here — ${moved.join(', ')} ${moved.length>1?'are':'is'} now open`)}return}
+  const pr=e.target.dataset&&e.target.dataset.prole;if(pr){const r=e.target.value;peopleChange((ed,vw)=>r==='editor'?[[...ed.filter(x=>x!==pr),pr],vw.filter(x=>x!==pr)]:[ed.filter(x=>x!==pr),[...vw.filter(x=>x!==pr),pr]],r==='editor'?`${pr} can now edit`:`${pr} can now only view`);return}
   if(e.target.id==='hK')toast('Reload the page to switch to Google Maps')});
 $('#bList').onclick=()=>openSheet('list');$('#bHunts').onclick=()=>view?toast('Tap “Edit my own copy” to save this hunt'):openSheet('hunts');$('#bShare').onclick=()=>view?openSheet('mine'):openSheet('share');$('#ttl').onclick=()=>isRO()?openSheet('list'):openSheet('hunt');
 $('#bAdd').onclick=()=>{if(mode==='add'&&moving<0)return finishMode(true);if(mode!=='idle')finishMode(false);if(plan.stands.length>=MAX)return toast('20 stands is the limit');setMode('add')};
