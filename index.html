@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Hunt Stand Map</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#2f3a24">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
+<script src="config.js"></script>
+<script>
+/* The Google Maps key lives in config.js so updates to this page never overwrite it. */
+const GOOGLE_KEY = String((window.HUNT_CONFIG||{}).googleKey||'').trim();
+</script>
+<style>
+:root{--org:#ff5a0a;--ink:#16190f;--card:#fbfaf5;--line:#d3cfbd;--mute:#5d6152;--olive:#2f3a24}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;font:16px/1.45 Barlow,system-ui,sans-serif;color:var(--ink);background:#1b2116;overflow:hidden}
+#map{position:fixed;inset:0}
+h1,h2{font-family:"Barlow Condensed",Barlow,sans-serif;margin:0;line-height:1.05}
+button,.btn{font:600 16px Barlow,sans-serif;min-height:44px;padding:9px 15px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
+.go{background:var(--org)!important;border-color:var(--org)!important;color:#1a0a00!important}
+input,select,textarea{font:16px Barlow,sans-serif;min-height:44px;padding:9px 11px;border-radius:9px;border:1.5px solid var(--line);background:#fff;color:var(--ink);width:100%}
+label{display:block;font-size:14px;font-weight:600;color:var(--mute);margin:10px 0 4px}
+:focus-visible{outline:3px solid var(--org);outline-offset:2px}
+/* top bar */
+#top{position:fixed;left:0;right:0;top:0;z-index:1000;padding:calc(env(safe-area-inset-top) + 8px) 10px 8px;display:flex;gap:8px;align-items:center;background:linear-gradient(#000a,#0000)}
+#top h1{flex:1;color:#fff;font-size:26px;text-shadow:0 1px 4px #000;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+#top button{background:#fffffff0;border:0;padding:8px 11px}
+@media(max-width:400px){#top h1{font-size:21px}#top button{padding:8px 9px;font-size:15px}}
+#wind{position:fixed;z-index:1000;right:10px;top:calc(env(safe-area-inset-top) + 64px);background:#000b;color:#9fd0ff;border-radius:10px;padding:6px 10px;font-weight:600;display:flex;gap:6px;align-items:center}
+/* bottom */
+#bar{position:fixed;z-index:1000;left:0;right:0;bottom:0;padding:10px 10px calc(env(safe-area-inset-bottom) + 12px);display:flex;gap:8px;justify-content:center;flex-wrap:wrap;pointer-events:none}
+#bar>*{pointer-events:auto;box-shadow:0 2px 10px #0006}
+#mode{background:#16190ff2;color:#fff;border-radius:12px;padding:8px 8px 8px 14px;display:flex;gap:12px;align-items:center;font-weight:600}
+#sheet{position:fixed;z-index:1100;left:0;right:0;bottom:0;max-height:62vh;overflow:auto;background:var(--card);border-radius:18px 18px 0 0;padding:14px 16px calc(env(safe-area-inset-bottom) + 18px);box-shadow:0 -6px 24px #0007;transform:translateY(105%);transition:transform .25s}
+#sheet.open{transform:none}
+@media(min-width:760px){#sheet{left:auto;right:12px;bottom:12px;top:auto;width:400px;border-radius:18px;max-height:75vh}}
+.sh{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px}
+.sh h2{font-size:28px}
+.row{display:flex;gap:10px;align-items:center;padding:10px 4px;border-bottom:1px solid var(--line);cursor:pointer}
+.row .t{flex:1}.row .t b{display:block}
+.num{flex:none;width:34px;height:34px;border-radius:50%;background:var(--org);color:#1a0a00;font:700 17px "Barlow Condensed",sans-serif;display:grid;place-items:center}
+.open{color:#c0410a;font-weight:600}.muted{color:var(--mute)}.small{font-size:14px}
+.warn{color:#c0410a;font-size:14px;font-weight:600;margin:4px 0}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+textarea{min-height:150px;font-size:15px}
+.mine{border-left:7px solid var(--org);padding:6px 0 6px 12px;margin-top:12px}
+.mine h2{font-size:32px}
+/* pins */
+.pw{position:absolute;width:0;height:0;overflow:visible}
+.pin{position:absolute;left:-17px;top:-17px;display:flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap;pointer-events:auto}
+.pin b{width:34px;height:34px;border-radius:50%;background:var(--org);border:2px solid #1a0a00;display:grid;place-items:center;font:700 17px "Barlow Condensed",sans-serif;color:#1a0a00;box-shadow:0 2px 6px #0008}
+.pin span{color:#fff;font-weight:600;font-size:14px;text-shadow:0 0 3px #000,0 0 3px #000,0 0 6px #000}
+.pin span.o{color:#ffc29e}
+.pin.on b{outline:3px solid #fff;transform:scale(1.15)}
+.pin.meet b{border-radius:7px;background:#fff;font-size:14px}
+.medot{position:absolute;left:-10px;top:-10px;width:20px;height:20px;border-radius:50%;background:#2b8cff;border:3px solid #fff;box-shadow:0 0 0 6px #2b8cff44}
+#toast{position:fixed;z-index:1200;left:50%;top:40%;transform:translateX(-50%);background:#000d;color:#fff;padding:10px 16px;border-radius:10px;font-weight:600;display:none;text-align:center;max-width:90vw}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<div id="map"></div>
+<div id="top"><h1 id="ttl" title="Hunt details">Hunt stand map</h1><button id="bHunts">Hunts</button><button id="bList">Stands</button><button id="bShare">Share</button></div>
+<div id="wind" hidden></div>
+<div id="bar"><button id="bMe" aria-label="Show my location">◎ Me</button><button class="go" id="bAdd">+ Stand</button><div id="mode" hidden><span id="modeT"></span><button id="bDone">Done</button></div></div>
+<div id="sheet" role="dialog" aria-label="Details"></div>
+<div id="toast"></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const MAX=20,DIRS=['','N','NE','E','SE','S','SW','W','NW'];
+const blank=()=>({title:'Our hunt',date:'',wind:'',meet:null,roster:[],stands:[]});
+let plan=blank(),view=false,mode='idle',sel=-1,moving=-1,sheet='',M=null,me=null,watch=null,delArm=-1;
+
+/* ---------- storage + share links ---------- */
+const r5=v=>Math.round(v*1e5)/1e5;
+function enc(p){const a=[p.title,p.date,p.wind,p.meet?[r5(p.meet.lat),r5(p.meet.lng)]:0,p.roster,p.stands.map(s=>[r5(s.lat),r5(s.lng),s.name,s.hunter,s.note])];
+  return btoa(unescape(encodeURIComponent(JSON.stringify(a)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
+function dec(t){const a=JSON.parse(decodeURIComponent(escape(atob(t.replace(/-/g,'+').replace(/_/g,'/')))));
+  return norm({title:a[0],date:a[1],wind:a[2],meet:a[3]?{lat:a[3][0],lng:a[3][1]}:null,roster:a[4],stands:(a[5]||[]).map(s=>({lat:s[0],lng:s[1],name:s[2],hunter:s[3],note:s[4]}))})}
+function norm(p){p=p||{};const n=v=>isFinite(+v)?+v:0;return{title:String(p.title||'Our hunt').slice(0,60),date:String(p.date||''),wind:DIRS.includes(p.wind)?p.wind:'',
+  meet:p.meet&&isFinite(p.meet.lat)?{lat:+p.meet.lat,lng:+p.meet.lng}:null,roster:(Array.isArray(p.roster)?p.roster:[]).map(x=>String(x).trim()).filter(Boolean).slice(0,MAX),
+  stands:(Array.isArray(p.stands)?p.stands:[]).slice(0,MAX).map(s=>({lat:n(s.lat),lng:n(s.lng),name:String(s.name||''),hunter:String(s.hunter||''),note:String(s.note||'')}))}}
+/* saved hunts: a list of {id, updated, plan} kept on this device; the open hunt saves itself on every change */
+const rid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+let curId='';
+function getList(){try{const l=JSON.parse(localStorage.getItem('hunt-list')||'[]');return Array.isArray(l)?l.filter(h=>h&&h.id):[]}catch(e){return[]}}
+function putList(l){try{localStorage.setItem('hunt-list',JSON.stringify(l));return true}catch(e){toast('Couldn’t save — phone storage is blocked or full');return false}}
+function setCur(id){curId=id;try{localStorage.setItem('hunt-cur',id)}catch(e){}}
+function save(){if(view)return;const l=getList(),e={id:curId,updated:Date.now(),plan},i=l.findIndex(h=>h.id===curId);if(i>=0)l[i]=e;else l.unshift(e);putList(l)}
+function load(){const h=location.hash.match(/^#p=([\w-]+)/);
+  if(h){try{plan=dec(h[1]);view=true;return}catch(e){toast('That share link is damaged.')}}
+  let l=getList();
+  if(!l.length){try{const old=JSON.parse(localStorage.getItem('hunt-plan')||'null');if(old){l=[{id:rid(),updated:Date.now(),plan:norm(old)}];putList(l)}}catch(e){}}
+  let id='';try{id=localStorage.getItem('hunt-cur')||''}catch(e){}
+  const e=l.find(x=>x.id===id)||l[0];
+  if(e){setCur(e.id);plan=norm(e.plan)}else{setCur(rid());plan=blank()}}
+function refresh(fit){sel=-1;moving=-1;if(mode!=='idle')setMode('idle');head();drawPins();if(fit&&M&&allPts().length)M.fit(allPts())}
+function openHunt(id){save();const e=getList().find(x=>x.id===id);if(!e)return;setCur(id);plan=norm(e.plan);refresh(true);toast('Opened '+plan.title);openSheet('hunts')}
+function newHunt(copy){save();const p=copy?norm(JSON.parse(JSON.stringify(plan))):blank();if(copy){p.title=(plan.title+' (copy)').slice(0,60);p.date=''}
+  setCur(rid());plan=p;save();refresh(false);openSheet('hunt');toast(copy?'Copied — set the new date':'New hunt started')}
+function delHunt(id){const l=getList().filter(x=>x.id!==id);putList(l);if(id===curId){if(l[0]){setCur(l[0].id);plan=norm(l[0].plan)}else{setCur(rid());plan=blank();save()}refresh(true)}openSheet('hunts')}
+function backup(){save();const b=new Blob([JSON.stringify({app:'hunt-stand-map',v:1,hunts:getList()},null,1)],{type:'application/json'}),a=document.createElement('a');
+  const d=new Date(),ds=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  a.href=URL.createObjectURL(b);a.download=`hunt-stands-backup-${ds}.json`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);toast('Backup saved to Downloads')}
+function restore(file){const r=new FileReader();r.onload=()=>{try{const j=JSON.parse(r.result),inc=(Array.isArray(j)?j:j.hunts||[]).filter(h=>h&&h.id&&h.plan);if(!inc.length)throw 0;
+    const l=getList();let n=0;inc.forEach(h=>{const i=l.findIndex(x=>x.id===h.id),e={id:String(h.id),updated:+h.updated||Date.now(),plan:norm(h.plan)};if(i<0){l.push(e);n++}else if(e.updated>(+l[i].updated||0)){l[i]=e;n++}});
+    l.sort((a,b)=>b.updated-a.updated);putList(l);const c=l.find(x=>x.id===curId);if(c){plan=norm(c.plan);refresh(true)}toast(n?`Restored ${n} hunt${n>1?'s':''}`:'Nothing new in that backup');openSheet('hunts')}
+  catch(e){toast('That isn’t a hunt backup file')}};r.readAsText(file)}
+
+/* ---------- helpers ---------- */
+const sName=(s,i)=>s.name.trim()||'Stand '+(i+1);
+const navURL=p=>`https://www.google.com/maps/dir/?api=1&destination=${r5(p.lat)},${r5(p.lng)}`;
+const pinURL=p=>`https://www.google.com/maps/search/?api=1&query=${r5(p.lat)},${r5(p.lng)}`;
+function dist(a,b){const r=Math.PI/180,x=Math.sin((b.lat-a.lat)*r/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin((b.lng-a.lng)*r/2)**2;return 12742000*Math.asin(Math.sqrt(x))}
+const fmtD=m=>{const y=m*1.09361;return y<1760?Math.round(y/10)*10+' yd':(m/1609.34).toFixed(1)+' mi'};
+function compass(a,b){const r=Math.PI/180,y=Math.sin((b.lng-a.lng)*r)*Math.cos(b.lat*r),x=Math.cos(a.lat*r)*Math.sin(b.lat*r)-Math.sin(a.lat*r)*Math.cos(b.lat*r)*Math.cos((b.lng-a.lng)*r);return DIRS[1+Math.round(((Math.atan2(y,x)/r+360)%360)/45)%8]}
+const fromMeet=s=>plan.meet?`${fmtD(dist(plan.meet,s))} ${compass(plan.meet,s)} of meet`:'';
+function fmtDate(s){const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s);return m?new Date(+m[1],m[2]-1,+m[3]).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'}):''}
+function names(){const a=[...plan.roster];plan.stands.forEach(s=>{const h=s.hunter.trim();if(h&&!a.includes(h))a.push(h)});return a}
+let tt;function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(tt);tt=setTimeout(()=>e.style.display='none',2200)}
+
+/* ---------- map engines (Google if key works, else Leaflet + Esri imagery) ---------- */
+function pinHTML(p){return p.kind==='me'?'<div class="medot"></div>':`<div class="pin${p.kind==='meet'?' meet':''}${p.on?' on':''}"><b>${esc(p.n)}</b>${p.label?`<span class="${p.open?'o':''}">${esc(p.label)}</span>`:''}</div>`}
+function loadScript(src){return new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=no;document.head.appendChild(s)})}
+function googleEngine(onTap,onPin){
+  class Pin extends google.maps.OverlayView{constructor(p){super();this.p=p;this.d=document.createElement('div');this.d.className='pw';this.d.innerHTML=pinHTML(p);
+      google.maps.OverlayView.preventMapHitsAndGesturesFrom(this.d);this.d.addEventListener('click',e=>{e.stopPropagation();p.id!=null&&onPin(p.id)})}
+    onAdd(){this.getPanes().overlayMouseTarget.appendChild(this.d)}
+    draw(){const pt=this.getProjection().fromLatLngToDivPixel(new google.maps.LatLng(this.p.lat,this.p.lng));if(pt){this.d.style.left=pt.x+'px';this.d.style.top=pt.y+'px'}}
+    onRemove(){this.d.remove()}}
+  const map=new google.maps.Map($('#map'),{center:{lat:39.5,lng:-98.35},zoom:4,mapTypeId:'hybrid',tilt:0,gestureHandling:'greedy',streetViewControl:false,fullscreenControl:false,rotateControl:false,
+    mapTypeControl:true,mapTypeControlOptions:{position:google.maps.ControlPosition.LEFT_BOTTOM},clickableIcons:false});
+  map.addListener('click',e=>onTap(e.latLng.lat(),e.latLng.lng()));let pins=[];
+  return{map,set(list){pins.forEach(p=>p.setMap(null));pins=list.map(p=>{const o=new Pin(p);o.setMap(map);return o})},
+    fit(pts){if(!pts.length)return;if(pts.length===1){map.setCenter(pts[0]);map.setZoom(17);return}const b=new google.maps.LatLngBounds();pts.forEach(p=>b.extend(p));map.fitBounds(b,70)},
+    bounds(){const b=map.getBounds();if(!b)return null;const n=b.getNorthEast(),s=b.getSouthWest();return{n:n.lat(),e:n.lng(),s:s.lat(),w:s.lng()}},
+    go(p,z){map.panTo(p);if(z)map.setZoom(Math.max(map.getZoom(),z))}}}
+function leafletEngine(onTap,onPin){
+  const map=L.map('map',{zoomControl:false,attributionControl:true}).setView([39.5,-98.35],4);
+  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:18,attribution:'Imagery © Esri, Maxar, Earthstar Geographics'}).addTo(map);
+  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:18}).addTo(map);
+  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:18,opacity:.7}).addTo(map);
+  L.control.zoom({position:'bottomleft'}).addTo(map);
+  map.on('click',e=>onTap(e.latlng.lat,e.latlng.lng));let layer=L.layerGroup().addTo(map);
+  return{set(list){layer.clearLayers();list.forEach(p=>{const m=L.marker([p.lat,p.lng],{icon:L.divIcon({className:'pw',html:pinHTML(p),iconSize:[0,0]}),keyboard:false,interactive:p.id!=null});
+      if(p.id!=null)m.on('click',()=>onPin(p.id));layer.addLayer(m)})},
+    fit(pts){if(!pts.length)return;if(pts.length===1){map.setView(pts[0],17);return}map.fitBounds(L.latLngBounds(pts.map(p=>[p.lat,p.lng])),{padding:[60,60],maxZoom:18})},
+    bounds(){const b=map.getBounds();return{n:b.getNorth(),e:b.getEast(),s:b.getSouth(),w:b.getWest()}},
+    go(p,z){map.panTo([p.lat,p.lng]);if(z&&map.getZoom()<z)map.setZoom(z)}}}
+const GERR={RefererNotAllowedMapError:'This web address isn’t allowed by your key. If you restricted the key to your Netlify site, open the map from that link — the downloaded file won’t work with it. Or add this address under the key’s Website restrictions.',
+  ApiNotActivatedMapError:'The Maps JavaScript API isn’t turned on. In the Cloud console go to APIs & Services → Library → Maps JavaScript API → Enable.',
+  BillingNotEnabledMapError:'Billing isn’t set up on this Google Cloud project. Add a billing account in the Cloud console.',
+  InvalidKeyMapError:'Google says the key is invalid. Copy it again from APIs & Services → Credentials and paste it in Hunt details.',
+  MissingKeyMapError:'No key reached Google. Paste it again in Hunt details.',
+  ApiTargetBlockedMapError:'Your key’s API restrictions don’t include Maps JavaScript API. Edit the key and add it.',
+  ExpiredKeyMapError:'This key has expired or was deleted. Make a new one in the Cloud console.'};
+let gerr='';const VER='Version 7';
+function note(t){let n=$('#note');if(!n){n=document.createElement('div');n.id='note';n.style.cssText='position:fixed;z-index:1150;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 64px);max-width:520px;margin:auto;background:#fbfaf5;color:#16190f;border-left:7px solid #ff5a0a;border-radius:12px;padding:12px 14px;box-shadow:0 4px 18px #0008;font-size:15px';document.body.appendChild(n)}
+  n.innerHTML=`<b>Google Maps didn’t work</b><div style="margin:4px 0 8px">${esc(t)}</div><div class="muted small" style="margin-bottom:8px">Showing the free Esri satellite map for now. ${esc(VER)}${gerr?' · Google’s code: '+esc(gerr):''} · page address: ${esc(location.protocol+'//'+location.host)}</div><button id="noteX">OK</button>`;
+  $('#noteX').onclick=()=>n.remove()}
+async function startMap(){const key=(GOOGLE_KEY||(()=>{try{return localStorage.getItem('hunt-gkey')||''}catch(e){return''}})()).trim();
+  let fell=false;
+  const useLeaflet=async(msg)=>{if(fell)return;fell=true;M=null;const old=$('#map'),fresh=document.createElement('div');fresh.id='map';old.replaceWith(fresh);
+    const c=document.createElement('link');c.rel='stylesheet';c.href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';document.head.appendChild(c);
+    try{await loadScript('https://unpkg.com/leaflet@1.9.4/dist/leaflet.js')}catch(e){toast('Map failed to load — check your signal.');return}
+    M=leafletEngine(tap,pinTap);M.kind='l';drawPins();M.fit(allPts());if(msg)note(msg)};
+  if(!key)return useLeaflet();
+  if(!navigator.onLine)return useLeaflet();
+  const ce=console.error.bind(console);console.error=(...a)=>{const m=String(a[0]||'').match(/(\w+MapError)/);if(m&&!gerr)gerr=m[1];ce(...a)};
+  const fail=()=>setTimeout(()=>useLeaflet(GERR[gerr]||'Google refused the key. A brand-new key can take up to 5 minutes to start working — wait a few minutes and reload. If it still fails, check that the Maps JavaScript API is enabled and billing is set up.'),300);
+  let done=false;window.gm_authFailure=()=>{done=true;fail()};
+  toast('Loading Google Maps…');
+  window.__gm=()=>{if(done)return;done=true;try{M=googleEngine(tap,pinTap);M.kind='g';drawPins();M.fit(allPts());
+      const wd=setTimeout(()=>{if(!fell)useLeaflet(GERR[gerr]||'Google Maps started but never drew the map. This usually means billing isn’t set up, the Maps JavaScript API isn’t enabled, or the key is restricted to a different web address.')},12000);
+      google.maps.event.addListenerOnce(M.map,'tilesloaded',()=>clearTimeout(wd))}catch(e){fail()}};
+  setTimeout(()=>{if(!done){done=true;useLeaflet('Google Maps didn’t load in time. Check your signal and reload.')}},9000);
+  loadScript(`https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&callback=__gm&v=weekly&loading=async`).catch(()=>{if(!done){done=true;useLeaflet('Couldn’t reach Google Maps. Check your signal and reload.')}})}
+const allPts=()=>[...plan.stands,...(plan.meet?[plan.meet]:[])];
+function drawPins(){if(!M)return;const mine=myName(),list=plan.stands.map((s,i)=>({id:i,lat:s.lat,lng:s.lng,n:i+1,label:s.hunter.trim()||'open',open:!s.hunter.trim(),on:i===sel||(mine&&s.hunter.trim()===mine)}));
+  if(plan.meet)list.push({id:'meet',kind:'meet',lat:plan.meet.lat,lng:plan.meet.lng,n:'M',label:'Meet'});if(me)list.push({kind:'me',lat:me.lat,lng:me.lng});M.set(list)}
+
+/* ---------- interactions ---------- */
+function tap(lat,lng){
+  if(moving>=0){plan.stands[moving].lat=lat;plan.stands[moving].lng=lng;const i=moving;moving=-1;setMode('idle');commit();openEdit(i);toast('Stand moved');return}
+  if(mode==='meet'){plan.meet={lat,lng};setMode('idle');commit();openSheet('hunt');return}
+  if(mode==='add'){if(plan.stands.length>=MAX){toast('20 stands is the limit');setMode('idle');return}
+    plan.stands.push({lat,lng,name:'',hunter:'',note:''});sel=plan.stands.length-1;commit();setMode('add');return}
+  if(sheet)closeSheet()}
+function pinTap(id){if(id==='meet'){view?toast('Meeting spot'):openSheet('hunt');return}sel=id;drawPins();view?openSheet('mine',id):openEdit(id)}
+function setMode(m){mode=m;const on=m!=='idle';$('#mode').hidden=!on;$('#bAdd').hidden=on||view;
+  $('#modeT').textContent=moving>=0?`Tap the new spot for #${moving+1}`:m==='meet'?'Tap the meeting spot':`Tap to place stand #${plan.stands.length+1}`;if(on)closeSheet()}
+function commit(){save();drawPins();head();if(sheet==='list')openSheet('list');if(sheet==='share')openSheet('share')}
+function head(){$('#ttl').textContent=plan.title+(plan.date?' · '+fmtDate(plan.date):'');document.title=plan.title;
+  const w=$('#wind');w.hidden=!plan.wind;if(plan.wind)w.innerHTML=`<svg width="20" height="20" viewBox="-10 -10 20 20" style="transform:rotate(${(DIRS.indexOf(plan.wind)-1)*45+180}deg)"><path d="M0-8V7M-4 3L0 8 4 3" stroke="#9fd0ff" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg>Wind ${plan.wind}`;
+  $('#bAdd').hidden=view||mode!=='idle'}
+const myName=()=>{try{return localStorage.getItem('hunt-me')||''}catch(e){return''}};
+
+/* ---------- sheets ---------- */
+function closeSheet(){$('#sheet').classList.remove('open');sheet='';if(sel>=0){sel=-1;drawPins()}}
+function openEdit(i){openSheet('edit',i)}
+function openSheet(kind,i){sheet=kind;delArm=-1;const S=$('#sheet');let h='';
+  const X='<button data-x aria-label="Close">✕</button>';
+  if(kind==='list'){const n=plan.stands.length;
+    h=`<div class="sh"><h2>Stands (${n}/${MAX})</h2>${X}</div>`+(n?plan.stands.map((s,i)=>`<div class="row" data-go="${i}"><span class="num">${i+1}</span><div class="t"><b>${esc(sName(s,i))}</b><span class="${s.hunter.trim()?'':'open'}">${esc(s.hunter.trim()||'Open')}</span></div><span class="muted small">${esc(fromMeet(s))}</span></div>`).join('')
+      :`<p class="muted">${view?'No stands in this plan.':'Tap <b>+ Stand</b>, then tap the map where each stand is.'}</p>`);
+    if(!view){const ns=plan.stands.map(s=>s.hunter.trim()).filter(Boolean),w=[],dup=[...new Set(ns.filter((x,j)=>ns.indexOf(x)!==j))],un=plan.roster.filter(x=>!ns.includes(x));
+      if(dup.length)w.push('On two stands: '+dup.join(', '));if(un.length)w.push('No stand yet: '+un.join(', '));
+      h+=w.map(x=>`<div class="warn">${esc(x)}</div>`).join('')+`<div class="acts"><button data-hunt>Hunt details &amp; hunters</button></div>`}
+    else h+=`<div class="acts"><button data-mineopen>Find my stand</button></div>`}
+  if(kind==='edit'){const s=plan.stands[i];sel=i;drawPins();
+    h=`<div class="sh"><h2><span class="num" style="display:inline-grid;vertical-align:middle">${i+1}</span> Stand</h2>${X}</div>
+    <label for="eN">Name</label><input id="eN" value="${esc(s.name)}" placeholder="Creek ladder" maxlength="40">
+    <div class="two"><div><label for="eH">Hunter</label><input id="eH" list="roster" value="${esc(s.hunter)}" placeholder="Open"><datalist id="roster">${names().map(x=>`<option value="${esc(x)}">`).join('')}</datalist></div>
+    <div><label for="eO">Note</label><input id="eO" value="${esc(s.note)}" placeholder="Walk in from east" maxlength="80"></div></div>
+    <p class="muted small">${r5(s.lat)}, ${r5(s.lng)}${plan.meet?' · '+esc(fromMeet(s)):''}</p>
+    <div class="acts"><a class="btn go" href="${navURL(s)}" target="_blank" rel="noopener">Directions</a><button data-move>Move pin</button><button data-del>Delete</button><button data-list>All stands</button></div>`}
+  if(kind==='hunt'){h=`<div class="sh"><h2>Hunt details</h2>${X}</div>
+    <label for="hT">Hunt name</label><input id="hT" value="${esc(plan.title)}" maxlength="60">
+    <div class="two"><div><label for="hD">Date</label><input id="hD" type="date" value="${esc(plan.date)}"></div><div><label for="hW">Wind from</label><select id="hW">${DIRS.map(d=>`<option value="${d}"${d===plan.wind?' selected':''}>${d||'—'}</option>`).join('')}</select></div></div>
+    <label>Meeting spot / parking</label><div class="acts" style="margin-top:0"><button data-meet>${plan.meet?'Move meeting spot':'Set meeting spot'}</button>${plan.meet?'<button data-nomeet>Remove</button>':''}</div>
+    <label for="hR">Hunters — one per line (up to 20)</label><textarea id="hR" rows="6" placeholder="Mike R.&#10;Dale&#10;Tommy">${esc(plan.roster.join('\n'))}</textarea>
+    ${GOOGLE_KEY?'':`<label for="hK">Google Maps API key (optional)</label><input id="hK" value="${esc((()=>{try{return localStorage.getItem('hunt-gkey')||''}catch(e){return''}})())}" placeholder="Leave blank for free Esri satellite">`}
+    <div class="acts"><button data-list>Stands</button><button data-hunts>Saved hunts</button><button data-wipe>Clear all stands</button></div>
+    <label>Offline map</label><p class="muted small" id="offS" style="margin:0 0 6px">${esc(offInfo())}</p>
+    <div class="acts" style="margin-top:0"><button class="go" data-off>Save map for offline</button><button data-offclr>Clear saved map</button>${installEvt?'<button data-install>Install app</button>':''}</div>
+    <p class="muted small">${esc(VER)} · map: ${M?(M.kind==='g'?'Google':'Esri (free)'):'loading'}</p>`}
+  if(kind==='share'){const g=groupText(),link=location.href.split('#')[0]+'#p='+enc(plan),file=location.protocol==='file:';
+    h=`<div class="sh"><h2>Text the crew</h2>${X}</div><p class="muted small" style="margin:0">Each link opens that stand in Google Maps. Hunters need nothing installed.</p>
+    <textarea id="gt" readonly>${esc(g)}</textarea><div class="acts"><button class="go" data-copy="gt">Copy group text</button>${navigator.share?'<button data-native>Share…</button>':''}</div>
+    <label>Map link — hunters see this satellite map with every stand</label>${file?'<p class="warn">Put this file on a website first (see the setup notes) — a file on your phone can’t be opened from a link.</p>':''}
+    <textarea id="lk" readonly style="min-height:70px">${esc(link)}</textarea><div class="acts"><button data-copy="lk">Copy map link</button></div>`}
+  if(kind==='hunts'){save();const l=getList().sort((a,b)=>b.updated-a.updated);
+    h=`<div class="sh"><h2>Saved hunts (${l.length})</h2>${X}</div><p class="muted small" style="margin:0 0 4px">Everything saves automatically as you work.</p>`+
+    l.map(x=>{const p=norm(x.plan),on=x.id===curId;return`<div class="row" data-open="${esc(x.id)}"><span class="num" style="${on?'':'background:#ddd8c6'}">${p.stands.length}</span><div class="t"><b>${esc(p.title)}</b><span class="muted small">${esc([p.date?fmtDate(p.date):'No date',p.stands.length+' stands',on?'open now':''].filter(Boolean).join(' · '))}</span></div>${on?'':`<button data-rm="${esc(x.id)}" aria-label="Delete hunt">✕</button>`}</div>`}).join('')+
+    `<div class="acts"><button class="go" data-new>New hunt</button><button data-dup>Copy this hunt</button></div>
+    <p class="muted small" style="margin:14px 0 0">Hunts are saved on this phone, in this browser. Download a backup now and then so you don't lose them if you clear Chrome's data or switch phones.</p>
+    <div class="acts"><button data-backup>Download backup</button><label class="btn" style="margin:0;color:var(--ink);font-size:16px">Restore backup<input type="file" id="rf" accept=".json,application/json" hidden></label></div>`}
+  if(kind==='mine'){const ns=names(),my=myName(),j=plan.stands.findIndex(s=>my&&s.hunter.trim()===my),k=i!=null&&i>=0?i:j,s=plan.stands[k];
+    h=`<div class="sh"><h2>Find my stand</h2>${X}</div><select id="mS"><option value="">Choose your name…</option>${ns.map(n=>`<option${n===my?' selected':''}>${esc(n)}</option>`).join('')}</select>`+
+    (s?`<div class="mine"><div class="muted small">${s.hunter.trim()?esc(s.hunter.trim())+(k===j?', you’re on':' is on'):'Open stand'}</div><h2>#${k+1} ${esc(sName(s,k))}</h2>${s.note?`<div>${esc(s.note)}</div>`:''}<div class="muted small">${esc(fromMeet(s))}</div></div>
+      <div class="acts"><a class="btn go" href="${navURL(s)}" target="_blank" rel="noopener">Directions</a><button data-go="${k}">Show on map</button></div>`:my?'<p class="muted">No stand assigned to you yet.</p>':'')+
+    `<div class="acts"><button data-list>All stands</button><button data-copyplan>Edit my own copy</button></div>`}
+  S.innerHTML=h;S.classList.add('open');S.scrollTop=0}
+function groupText(){const o=[plan.title+(plan.date?' — '+fmtDate(plan.date):'')];if(plan.meet)o.push('Meet: '+pinURL(plan.meet));if(plan.wind)o.push('Wind from '+plan.wind);o.push('');
+  plan.stands.forEach((s,i)=>o.push(`#${i+1} ${sName(s,i)} — ${s.hunter.trim()||'OPEN'}${s.note?' ('+s.note+')':''}\n${navURL(s)}`));return o.join('\n')}
+async function copy(id,b){const t=$('#'+id),old=b.textContent;try{await navigator.clipboard.writeText(t.value)}catch(e){t.focus();t.select();try{document.execCommand('copy')}catch(x){}}b.textContent='Copied';setTimeout(()=>b.textContent=old,1600)}
+
+$('#sheet').addEventListener('click',e=>{const b=e.target.closest('button,[data-go],[data-open]');if(!b)return;const d=b.dataset;
+  if(d.rm){if(b.textContent!=='Delete?'){b.textContent='Delete?';return}delHunt(d.rm);return}
+  if(d.open){if(d.open!==curId)openHunt(d.open);else openSheet('hunt');return}
+  if('off' in d)return saveOffline();if('install' in d){installEvt&&installEvt.prompt();installEvt=null;return}
+  if('offclr' in d){if(b.textContent!=='Tap again to clear'){b.textContent='Tap again to clear';return}('caches' in window?caches.delete('hsm-tiles'):Promise.resolve()).then(()=>{try{localStorage.removeItem('hunt-off')}catch(e){}toast('Saved map cleared');openSheet('hunt')});return}
+  if('new' in d)return newHunt(false);if('dup' in d)return newHunt(true);if('backup' in d)return backup();if('hunts' in d)return openSheet('hunts');
+  if('x' in d)closeSheet();else if('list' in d)openSheet('list');else if('hunt' in d)openSheet('hunt');else if('mineopen' in d)openSheet('mine');
+  else if(d.go!=null){const i=+d.go,s=plan.stands[i];sel=i;drawPins();M&&M.go(s,16);view?openSheet('mine',i):openEdit(i)}
+  else if('move' in d){moving=sel;setMode('add');$('#modeT').textContent=`Tap the new spot for #${moving+1}`}
+  else if('del' in d){if(delArm!==sel){delArm=sel;b.textContent='Tap again to delete';return}plan.stands.splice(sel,1);sel=-1;commit();openSheet('list')}
+  else if('meet' in d)setMode('meet');else if('nomeet' in d){plan.meet=null;commit();openSheet('hunt')}
+  else if('wipe' in d){if(b.textContent!=='Tap again to clear'){b.textContent='Tap again to clear';return}plan.stands=[];commit();toast('All stands cleared')}
+  else if(d.copy)copy(d.copy,b);else if('native' in d)navigator.share({title:plan.title,text:groupText()}).catch(()=>{});
+  else if('copyplan' in d){view=false;setCur(rid());history.replaceState(null,'',location.pathname);save();$('#bShare').textContent='Share';head();closeSheet();toast('Saved to your hunts — you can edit it now')}});
+$('#sheet').addEventListener('change',e=>{if(e.target.id==='rf'&&e.target.files[0])restore(e.target.files[0])});
+$('#sheet').addEventListener('input',e=>{const t=e.target,s=plan.stands[sel];
+  if(t.id==='eN'&&s)s.name=t.value;else if(t.id==='eH'&&s)s.hunter=t.value;else if(t.id==='eO'&&s)s.note=t.value;
+  else if(t.id==='hT')plan.title=t.value.slice(0,60)||'Our hunt';else if(t.id==='hD')plan.date=t.value;else if(t.id==='hW')plan.wind=t.value;
+  else if(t.id==='hR')plan.roster=t.value.split('\n').map(x=>x.trim()).filter(Boolean).slice(0,MAX);
+  else if(t.id==='hK'){try{localStorage.setItem('hunt-gkey',t.value.trim())}catch(x){}return}
+  else if(t.id==='mS'){try{localStorage.setItem('hunt-me',t.value)}catch(x){}drawPins();openSheet('mine');const j=plan.stands.findIndex(s=>s.hunter.trim()===t.value);if(j>=0&&M)M.go(plan.stands[j],16);return}
+  else return;save();drawPins();head()});
+$('#sheet').addEventListener('change',e=>{if(e.target.id==='hK')toast('Reload the page to switch to Google Maps')});
+$('#bList').onclick=()=>openSheet('list');$('#bHunts').onclick=()=>view?toast('Tap “Edit my own copy” to save this hunt'):openSheet('hunts');$('#bShare').onclick=()=>view?openSheet('mine'):openSheet('share');$('#ttl').onclick=()=>view?openSheet('list'):openSheet('hunt');
+$('#bAdd').onclick=()=>{if(plan.stands.length>=MAX)return toast('20 stands is the limit');setMode('add')};
+$('#bDone').onclick=()=>{moving=-1;setMode('idle');head();if(plan.stands.length)openSheet('list')};
+$('#bMe').onclick=()=>{if(!navigator.geolocation)return toast('Location isn’t available here');if(me&&M){M.go(me,16);return}
+  toast('Finding you…');watch=navigator.geolocation.watchPosition(p=>{const f=!me;me={lat:p.coords.latitude,lng:p.coords.longitude};drawPins();if(f&&M)M.go(me,16)},()=>toast('Couldn’t get your location'),{enableHighAccuracy:true})};
+
+/* ---------- offline map + install ---------- */
+let offBusy=false,installEvt=null;
+const LAYERS=['World_Imagery','Reference/World_Boundaries_and_Places','Reference/World_Transportation'];
+const tileURL=(l,z,x,y)=>`https://server.arcgisonline.com/ArcGIS/rest/services/${l}/MapServer/tile/${z}/${y}/${x}`;
+function offInfo(){if(!('caches' in window)||!window.isSecureContext)return'Works once the app is opened from its web link.';
+  let o=null;try{o=JSON.parse(localStorage.getItem('hunt-off')||'null')}catch(e){}
+  return o?`Saved ${new Date(o.when).toLocaleDateString(undefined,{month:'short',day:'numeric'})} — the satellite map around your stands works with no signal.`:'Not saved yet. Do this at home on Wi-Fi so the map works in the woods with no signal.'}
+function area(){const p=allPts();if(p.length){let n=-90,s=90,e=-180,w=180;p.forEach(q=>{n=Math.max(n,q.lat);s=Math.min(s,q.lat);e=Math.max(e,q.lng);w=Math.min(w,q.lng)});
+    const pad=.006,px=pad/Math.cos(n*Math.PI/180);return{n:n+pad,s:s-pad,e:e+px,w:w-px}}return M&&M.bounds?M.bounds():null}
+function tilesFor(b,z){const n=2**z,X=g=>Math.min(n-1,Math.max(0,Math.floor((g+180)/360*n))),Y=a=>{const r=a*Math.PI/180;return Math.min(n-1,Math.max(0,Math.floor((1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*n)))};
+  const out=[];for(let x=X(b.w);x<=X(b.e);x++)for(let y=Y(b.n);y<=Y(b.s);y++)out.push([z,x,y]);return out}
+async function saveOffline(){if(offBusy)return;if(!('caches' in window)||!window.isSecureContext)return toast('Open the app from its web link to save the map offline');
+  const b=area();if(!b)return toast('Zoom the map to your land first');
+  let zmax=18,list=[];for(;zmax>=15;zmax--){list=[];for(let z=12;z<=zmax;z++)list.push(...tilesFor(b,z));if(list.length*LAYERS.length<=4500)break}
+  if(list.length*LAYERS.length>4500)return toast('That area is too big — place your stands first, or zoom in closer');
+  try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+  const urls=list.flatMap(([z,x,y])=>LAYERS.map(l=>tileURL(l,z,x,y)));offBusy=true;const c=await caches.open('hsm-tiles');let i=0,ok=0,bad=0;
+  const work=async()=>{while(i<urls.length){const u=urls[i++];try{if(await c.match(u)){ok++}else{let r=null;try{r=await fetch(u,{mode:'cors'})}catch(e){try{r=await fetch(u,{mode:'no-cors'})}catch(x){}}
+      if(r&&(r.ok||r.type==='opaque')){await c.put(u,r);ok++}else bad++}}catch(e){bad++}
+    const s=$('#offS');if(s)s.textContent=`Saving map… ${Math.round((ok+bad)/urls.length*100)}% (${ok+bad} of ${urls.length})`}};
+  await Promise.all(Array.from({length:6},work));offBusy=false;
+  if(ok){try{localStorage.setItem('hunt-off',JSON.stringify({when:Date.now(),zmax,n:ok}))}catch(e){}}
+  toast(bad?`Saved ${ok} map pieces, ${bad} failed — try again on Wi-Fi`:'Map saved — it will work with no signal');if(sheet==='hunt')openSheet('hunt')}
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e;if(sheet==='hunt')openSheet('hunt')});
+if('serviceWorker' in navigator&&window.isSecureContext&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+
+load();if(view){$('#bShare').textContent='My stand';$('#bAdd').hidden=true}head();startMap();
+if(view)setTimeout(()=>openSheet('mine'),400);else if(!plan.stands.length)setTimeout(()=>toast('Zoom to your land, tap + Stand, then tap each stand spot'),900);
+}
+</script>
+</body></html>
