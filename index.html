@@ -17,7 +17,7 @@ const GOOGLE_KEY = String((window.HUNT_CONFIG||{}).googleKey||'').trim();
 :root{--org:#ff5a0a;--ink:#16190f;--card:#fbfaf5;--line:#d3cfbd;--mute:#5d6152;--olive:#2f3a24}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;font:16px/1.45 Barlow,system-ui,sans-serif;color:var(--ink);background:#1b2116;overflow:hidden}
-#map{position:fixed;inset:0}
+#mapwrap{position:fixed;inset:0}#map{width:100%;height:100%}
 h1,h2{font-family:"Barlow Condensed",Barlow,sans-serif;margin:0;line-height:1.05}
 button,.btn{font:600 16px Barlow,sans-serif;min-height:44px;padding:9px 15px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
 .go{background:var(--org)!important;border-color:var(--org)!important;color:#1a0a00!important}
@@ -61,7 +61,7 @@ textarea{min-height:150px;font-size:15px}
 #toast{position:fixed;z-index:1200;left:50%;top:40%;transform:translateX(-50%);background:#000d;color:#fff;padding:10px 16px;border-radius:10px;font-weight:600;display:none;text-align:center;max-width:90vw}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body>
-<div id="map"></div>
+<div id="mapwrap"><div id="map"></div></div>
 <div id="top"><h1 id="ttl" title="Hunt details">Hunt stand map</h1><button id="bHunts">Hunts</button><button id="bList">Stands</button><button id="bShare">Share</button></div>
 <div id="wind" hidden></div>
 <div id="bar"><button id="bMe" aria-label="Show my location">◎ Me</button><button class="go" id="bAdd">+ Stand</button><div id="mode" hidden><span id="modeT"></span><button id="bDone">Done</button></div></div>
@@ -159,7 +159,7 @@ const GERR={RefererNotAllowedMapError:'This web address isn’t allowed by your 
   MissingKeyMapError:'No key reached Google. Paste it again in Hunt details.',
   ApiTargetBlockedMapError:'Your key’s API restrictions don’t include Maps JavaScript API. Edit the key and add it.',
   ExpiredKeyMapError:'This key has expired or was deleted. Make a new one in the Cloud console.'};
-let gerr='';const VER='Version 7';
+let gerr='';const VER='Version 8';
 function note(t){let n=$('#note');if(!n){n=document.createElement('div');n.id='note';n.style.cssText='position:fixed;z-index:1150;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 64px);max-width:520px;margin:auto;background:#fbfaf5;color:#16190f;border-left:7px solid #ff5a0a;border-radius:12px;padding:12px 14px;box-shadow:0 4px 18px #0008;font-size:15px';document.body.appendChild(n)}
   n.innerHTML=`<b>Google Maps didn’t work</b><div style="margin:4px 0 8px">${esc(t)}</div><div class="muted small" style="margin-bottom:8px">Showing the free Esri satellite map for now. ${esc(VER)}${gerr?' · Google’s code: '+esc(gerr):''} · page address: ${esc(location.protocol+'//'+location.host)}</div><button id="noteX">OK</button>`;
   $('#noteX').onclick=()=>n.remove()}
