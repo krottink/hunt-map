@@ -95,13 +95,16 @@ function norm(p){p=p||{};const n=v=>isFinite(+v)?+v:0;return{title:String(p.titl
   paths:(Array.isArray(p.paths)?p.paths:[]).slice(0,MAX).map(q=>({name:String(q?.name||''),hunter:String(q?.hunter||''),color:PCOL.includes(q?.color)?q.color:PCOL[0],
     pts:(Array.isArray(q?.pts)?q.pts:[]).filter(x=>Array.isArray(x)&&isFinite(x[0])&&isFinite(x[1])).slice(0,300).map(x=>[+x[0],+x[1]])}))}}
 /* saved hunts: a list of {id, updated, plan} kept on this device; the open hunt saves itself on every change */
-const rid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const rid=()=>{const a=new Uint8Array(12);crypto.getRandomValues(a);return[...a].map(x=>x.toString(16).padStart(2,'0')).join('')};
 let curId='';
 function getList(){try{const l=JSON.parse(localStorage.getItem('hunt-list')||'[]');return Array.isArray(l)?l.filter(h=>h&&h.id):[]}catch(e){return[]}}
 function putList(l){try{localStorage.setItem('hunt-list',JSON.stringify(l));return true}catch(e){toast('Couldn’t save — phone storage is blocked or full');return false}}
 function setCur(id){curId=id;try{localStorage.setItem('hunt-cur',id)}catch(e){}}
-function save(){if(view)return;const l=getList(),e={id:curId,updated:Date.now(),plan},i=l.findIndex(h=>h.id===curId);if(i>=0)l[i]=e;else l.unshift(e);putList(l)}
-function load(){const h=location.hash.match(/^#p=([\w-]+)/);
+function save(){if(view)return;const l=getList(),e={id:curId,updated:Date.now(),plan},i=l.findIndex(h=>h.id===curId);if(i>=0)l[i]=e;else l.unshift(e);putList(l);
+  if(typeof cloudDirty==='function')cloudDirty(curId)}
+function load(){const lv=location.hash.match(/^#h=([0-9a-f]{20,})/);
+  if(lv){liveId=lv[1];view=true;try{plan=norm(JSON.parse(localStorage.getItem('hunt-live-'+liveId)||'null')||blank())}catch(e){plan=blank()}return}
+  const h=location.hash.match(/^#p=([\w-]+)/);
   if(h){try{plan=dec(h[1]);view=true;return}catch(e){toast('That share link is damaged.')}}
   let l=getList();
   if(!l.length){try{const old=JSON.parse(localStorage.getItem('hunt-plan')||'null');if(old){l=[{id:rid(),updated:Date.now(),plan:norm(old)}];putList(l)}}catch(e){}}
@@ -112,14 +115,74 @@ function refresh(fit){sel=-1;moving=-1;if(mode!=='idle')setMode('idle');head();d
 function openHunt(id){save();const e=getList().find(x=>x.id===id);if(!e)return;setCur(id);plan=norm(e.plan);refresh(true);toast('Opened '+plan.title);openSheet('hunts')}
 function newHunt(copy){save();const p=copy?norm(JSON.parse(JSON.stringify(plan))):blank();if(copy){p.title=(plan.title+' (copy)').slice(0,60);p.date=''}
   setCur(rid());plan=p;save();refresh(false);openSheet('hunt');toast(copy?'Copied — set the new date':'New hunt started')}
-function delHunt(id){const l=getList().filter(x=>x.id!==id);putList(l);if(id===curId){if(l[0]){setCur(l[0].id);plan=norm(l[0].plan)}else{setCur(rid());plan=blank();save()}refresh(true)}openSheet('hunts')}
+function delHunt(id){const dl=getDel();dl[id]=Date.now();putDel(dl);if(typeof cloudDel==='function')cloudDel(id);const l=getList().filter(x=>x.id!==id);putList(l);if(id===curId){if(l[0]){setCur(l[0].id);plan=norm(l[0].plan)}else{setCur(rid());plan=blank();save()}refresh(true)}openSheet('hunts')}
 function backup(){save();const b=new Blob([JSON.stringify({app:'hunt-stand-map',v:1,hunts:getList()},null,1)],{type:'application/json'}),a=document.createElement('a');
   const d=new Date(),ds=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
   a.href=URL.createObjectURL(b);a.download=`hunt-stands-backup-${ds}.json`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);toast('Backup saved to Downloads')}
-function restore(file){const r=new FileReader();r.onload=()=>{try{const j=JSON.parse(r.result),inc=(Array.isArray(j)?j:j.hunts||[]).filter(h=>h&&h.id&&h.plan);if(!inc.length)throw 0;
-    const l=getList();let n=0;inc.forEach(h=>{const i=l.findIndex(x=>x.id===h.id),e={id:String(h.id),updated:+h.updated||Date.now(),plan:norm(h.plan)};if(i<0){l.push(e);n++}else if(e.updated>(+l[i].updated||0)){l[i]=e;n++}});
-    l.sort((a,b)=>b.updated-a.updated);putList(l);const c=l.find(x=>x.id===curId);if(c){plan=norm(c.plan);refresh(true)}toast(n?`Restored ${n} hunt${n>1?'s':''}`:'Nothing new in that backup');openSheet('hunts')}
+function getDel(){try{return JSON.parse(localStorage.getItem('hunt-del')||'{}')||{}}catch(e){return{}}}
+function putDel(d){try{localStorage.setItem('hunt-del',JSON.stringify(d))}catch(e){}}
+/* merge hunts from a backup (file or GitHub) into this phone: newest copy of each hunt wins, deleted hunts stay deleted */
+const pristine=p=>p.title==='Our hunt'&&!p.date&&!p.meet&&!p.roster.length&&!p.stands.length&&!p.paths.length;
+function mergeIn(j){const blankCur=pristine(plan)?curId:'';const inc=(Array.isArray(j)?j:(j&&j.hunts)||[]).filter(x=>x&&x.id&&x.plan),del={...getDel(),...((j&&j.deleted)||{})};
+  let l=getList(),n=0;inc.forEach(x=>{const i=l.findIndex(y=>y.id===x.id),e={id:String(x.id),updated:+x.updated||Date.now(),plan:norm(x.plan)};if(i<0){l.push(e);n++}else if(e.updated>(+l[i].updated||0)){l[i]=e;n++}});
+  const before=l.length;l=l.filter(x=>!(del[x.id]&&del[x.id]>=(+x.updated||0)));n+=before-l.length;
+  if(blankCur&&inc.length&&l.length>1){l=l.filter(x=>x.id!==blankCur);if(curId===blankCur)setCur('')}
+  l.sort((a,b)=>b.updated-a.updated);putList(l);putDel(del);
+  let c=l.find(x=>x.id===curId);if(!c){if(l[0]){setCur(l[0].id);c=l[0]}else{setCur(rid());plan=blank();save();refresh(false);return n}}
+  const np=norm(c.plan);if(JSON.stringify(np)!==JSON.stringify(plan)){plan=np;refresh(true)}return n}
+function restore(file){const r=new FileReader();r.onload=()=>{try{const j=JSON.parse(r.result);if(!(Array.isArray(j)?j:j.hunts||[]).length)throw 0;const n=mergeIn(j);
+    if(fbUser)getList().forEach(x=>cloudDirty(x.id));toast(n?`Restored ${n} hunt${n>1?'s':''}`:'Nothing new in that backup');openSheet('hunts')}
   catch(e){toast('That isn’t a hunt backup file')}};r.readAsText(file)}
+
+/* ---------- cloud sync (Firebase: Google sign-in + Firestore) ---------- */
+const FB=(window.HUNT_CONFIG||{}).firebase;let fb=null,fbUser=null,fbUnsub=null,liveId='',liveUnsub=null,liveFit=false,cloudInfo='',cloudTimer=0;const dirty=new Set();
+const fbOn=()=>!!(FB&&FB.apiKey&&FB.projectId);
+const tstr=()=>new Date().toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
+const typing=()=>{const a=document.activeElement;return!!(a&&sheet&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))};
+function getSynced(){try{return JSON.parse(localStorage.getItem('hunt-synced')||'{}')||{}}catch(e){return{}}}
+function putSynced(s){try{localStorage.setItem('hunt-synced',JSON.stringify(s))}catch(e){}}
+function cloudStatus(){if(!fbOn())return'Not set up yet. Add your Firebase settings to config.js to sync hunts between phones and browsers.';
+  if(!fb)return cloudInfo||'Connecting…';if(!fbUser)return cloudInfo||'Sign in with Google to keep your hunts on every phone and browser, and give hunters a live link.';
+  return`Signed in as ${fbUser.email||'you'} · ${cloudInfo||'syncing…'}`}
+function fbErr(e){const c=(e&&e.code)||'';return c==='auth/unauthorized-domain'?`Firebase doesn’t allow sign-in from ${location.hostname} yet. Add it under Authentication → Settings → Authorized domains.`:
+  c==='permission-denied'||c==='firestore/permission-denied'?'The database rules are blocking this. Paste the rules from the setup steps and Publish.':
+  c==='auth/popup-closed-by-user'||c==='auth/cancelled-popup-request'?'Sign-in cancelled.':c==='auth/network-request-failed'||c==='unavailable'?'No connection — your changes are saved on this phone and will sync later.':
+  'Cloud sync problem: '+((e&&e.message)||c||'unknown')}
+function loadFirebase(){if(fb)return Promise.resolve(fb);const b='https://www.gstatic.com/firebasejs/10.14.1/';
+  return loadScript(b+'firebase-app-compat.js').then(()=>Promise.all([loadScript(b+'firebase-auth-compat.js'),loadScript(b+'firebase-firestore-compat.js')]))
+    .then(()=>{firebase.initializeApp(FB);fb={auth:firebase.auth(),db:firebase.firestore()};return fb})}
+function cloudDirty(id){if(!fbUser||view||!id)return;dirty.add(id);clearTimeout(cloudTimer);cloudTimer=setTimeout(cloudFlush,1500)}
+function cloudFlush(){clearTimeout(cloudTimer);if(!fbUser){dirty.clear();return}const l=getList(),ids=[...dirty];dirty.clear();if(!ids.includes(curId)&&l.some(x=>x.id===curId))ids.push(curId);
+  ids.forEach(id=>{const e=l.find(x=>x.id===id);if(!e)return;
+    fb.db.collection('hunts').doc(id).set({owner:fbUser.uid,updated:+e.updated||Date.now(),title:e.plan.title,planJson:JSON.stringify(e.plan)})
+      .then(()=>{const s=getSynced();s[id]=1;putSynced(s);cloudInfo='Synced '+tstr();if(sheet==='hunts'&&!typing())openSheet('hunts')})
+      .catch(err=>{cloudInfo=fbErr(err)})})}
+function cloudDel(id){const s=getSynced();delete s[id];putSynced(s);if(fbUser)fb.db.collection('hunts').doc(id).delete().catch(err=>{cloudInfo=fbErr(err)})}
+/* bring this phone and the cloud into agreement: newest copy of each hunt wins, deletes carry over */
+function reconcile(cloud){const syn=getSynced(),del=getDel();let l=getList(),push=[];
+  l.forEach(x=>{if(x.id.length<20&&!cloud[x.id]){const n=rid();if(curId===x.id)setCur(n);x.id=n}});
+  for(const id in cloud){const c=cloud[id];if(del[id]&&del[id]>=c.updated){cloudDel(id);continue}let p;try{p=norm(JSON.parse(c.planJson))}catch(e){continue}
+    const i=l.findIndex(x=>x.id===id);if(i<0)l.push({id,updated:c.updated,plan:p});else if(c.updated>(+l[i].updated||0))l[i]={id,updated:c.updated,plan:p};else if((+l[i].updated||0)>c.updated)push.push(id);syn[id]=1}
+  l=l.filter(x=>{if(cloud[x.id])return true;if(syn[x.id]){delete syn[x.id];return false}push.push(x.id);return true});
+  const blankCur=pristine(plan)?curId:'';if(blankCur&&l.length>1&&!cloud[blankCur]){l=l.filter(x=>x.id!==blankCur);push=push.filter(x=>x!==blankCur)}
+  l.sort((a,b)=>b.updated-a.updated);putList(l);putSynced(syn);
+  let c=l.find(x=>x.id===curId);if(!c){if(l[0]){setCur(l[0].id);c=l[0]}else{setCur(rid());plan=blank();save();head();drawPins();return}}
+  const np=norm(c.plan);if(JSON.stringify(np)!==JSON.stringify(plan)){const fit=!plan.stands.length&&!plan.paths.length;plan=np;head();drawPins();if(fit&&M&&allPts().length)M.fit(allPts());if(sheet&&!typing()&&sheet!=='edit'&&sheet!=='pedit')openSheet(sheet)}
+  push.forEach(id=>dirty.add(id));if(push.length)cloudFlush()}
+function cloudSignIn(){if(!fbOn())return toast('Add your Firebase settings to config.js first');if(!fb)return toast('Cloud sync is still loading — check your signal');
+  const pr=new firebase.auth.GoogleAuthProvider();fb.auth.signInWithPopup(pr).catch(e=>{if(e.code==='auth/popup-blocked'||e.code==='auth/operation-not-supported-in-this-environment')fb.auth.signInWithRedirect(pr);else{cloudInfo=fbErr(e);toast(cloudInfo);if(sheet==='hunts')openSheet('hunts')}})}
+function watchLive(){liveUnsub=fb.db.collection('hunts').doc(liveId).onSnapshot(s=>{if(!s.exists){toast('This hunt is no longer shared');return}
+    let p;try{p=norm(JSON.parse(s.data().planJson))}catch(e){return}try{localStorage.setItem('hunt-live-'+liveId,JSON.stringify(p))}catch(e){}
+    if(JSON.stringify(p)===JSON.stringify(plan)&&liveFit)return;plan=p;head();drawPins();if(!liveFit&&M&&allPts().length){M.fit(allPts());liveFit=true}
+    if(sheet&&!typing())openSheet(sheet==='pedit'?'list':sheet)},e=>toast('Couldn’t load the live hunt — showing the last copy saved on this phone'))}
+async function cloudStart(){if(!fbOn())return;try{await loadFirebase()}catch(e){cloudInfo='Couldn’t load cloud sync — no signal? Your hunts are safe on this phone.';return}
+  if(liveId){watchLive();return}
+  fb.auth.getRedirectResult().catch(e=>{cloudInfo=fbErr(e)});
+  fb.auth.onAuthStateChanged(u=>{fbUser=u;if(fbUnsub){fbUnsub();fbUnsub=null}
+    if(u){cloudInfo='Syncing…';fbUnsub=fb.db.collection('hunts').where('owner','==',u.uid).onSnapshot(snap=>{const cloud={};
+        snap.forEach(d=>{const x=d.data();cloud[d.id]={updated:+x.updated||0,planJson:x.planJson}});reconcile(cloud);cloudInfo='Synced '+tstr();if(sheet==='hunts'&&!typing())openSheet('hunts')},
+      e=>{cloudInfo=fbErr(e);if(sheet==='hunts')openSheet('hunts')})}
+    else cloudInfo='';if(sheet==='hunts'&&!typing())openSheet('hunts')})}
 
 /* ---------- helpers ---------- */
 const sName=(s,i)=>s.name.trim()||'Stand '+(i+1);
@@ -180,7 +243,7 @@ const GERR={RefererNotAllowedMapError:'This web address isn’t allowed by your 
   MissingKeyMapError:'No key reached Google. Paste it again in Hunt details.',
   ApiTargetBlockedMapError:'Your key’s API restrictions don’t include Maps JavaScript API. Edit the key and add it.',
   ExpiredKeyMapError:'This key has expired or was deleted. Make a new one in the Cloud console.'};
-let gerr='';const VER='Version 9';
+let gerr='';const VER='Version 11';
 function note(t){let n=$('#note');if(!n){n=document.createElement('div');n.id='note';n.style.cssText='position:fixed;z-index:1150;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 64px);max-width:520px;margin:auto;background:#fbfaf5;color:#16190f;border-left:7px solid #ff5a0a;border-radius:12px;padding:12px 14px;box-shadow:0 4px 18px #0008;font-size:15px';document.body.appendChild(n)}
   n.innerHTML=`<b>Google Maps didn’t work</b><div style="margin:4px 0 8px">${esc(t)}</div><div class="muted small" style="margin-bottom:8px">Showing the free Esri satellite map for now. ${esc(VER)}${gerr?' · Google’s code: '+esc(gerr):''} · page address: ${esc(location.protocol+'//'+location.host)}</div><button id="noteX">OK</button>`;
   $('#noteX').onclick=()=>n.remove()}
@@ -268,17 +331,19 @@ function openSheet(kind,i){sheet=kind;delArm=-1;const S=$('#sheet');let h='';
     <label>Offline map</label><p class="muted small" id="offS" style="margin:0 0 6px">${esc(offInfo())}</p>
     <div class="acts" style="margin-top:0"><button class="go" data-off>Save map for offline</button><button data-offclr>Clear saved map</button>${installEvt?'<button data-install>Install app</button>':''}</div>
     <p class="muted small">${esc(VER)} · map: ${M?(M.kind==='g'?'Google':'Esri (free)'):'loading'}</p>`}
-  if(kind==='share'){const g=groupText(),link=location.href.split('#')[0]+'#p='+enc(plan),file=location.protocol==='file:';
+  if(kind==='share'){const live=!!fbUser;if(live)cloudFlush();const g=groupText(),link=location.href.split('#')[0]+(live?'#h='+curId:'#p='+enc(plan)),file=location.protocol==='file:';
     h=`<div class="sh"><h2>Text the crew</h2>${X}</div><p class="muted small" style="margin:0">Each link opens that stand in Google Maps. Hunters need nothing installed.</p>
     <textarea id="gt" readonly>${esc(g)}</textarea><div class="acts"><button class="go" data-copy="gt">Copy group text</button>${navigator.share?'<button data-native>Share…</button>':''}</div>
-    <label>Map link — hunters see this satellite map with every stand</label>${file?'<p class="warn">Put this file on a website first (see the setup notes) — a file on your phone can’t be opened from a link.</p>':''}
+    <label>Map link — hunters see this satellite map with every stand</label><p class="muted small" style="margin:0 0 6px">${live?'Live link: hunters always see your latest changes.':fbOn()?'Snapshot link: it shows the hunt as it is now. Sign in under Hunts for a live link.':'Snapshot link: it shows the hunt as it is now.'}</p>${file?'<p class="warn">Put this file on a website first (see the setup notes) — a file on your phone can’t be opened from a link.</p>':''}
     <textarea id="lk" readonly style="min-height:70px">${esc(link)}</textarea><div class="acts"><button data-copy="lk">Copy map link</button></div>`}
   if(kind==='hunts'){save();const l=getList().sort((a,b)=>b.updated-a.updated);
     h=`<div class="sh"><h2>Saved hunts (${l.length})</h2>${X}</div><p class="muted small" style="margin:0 0 4px">Everything saves automatically as you work.</p>`+
     l.map(x=>{const p=norm(x.plan),on=x.id===curId;return`<div class="row" data-open="${esc(x.id)}"><span class="num" style="${on?'':'background:#ddd8c6'}">${p.stands.length}</span><div class="t"><b>${esc(p.title)}</b><span class="muted small">${esc([p.date?fmtDate(p.date):'No date',p.stands.length+' stands',on?'open now':''].filter(Boolean).join(' · '))}</span></div>${on?'':`<button data-rm="${esc(x.id)}" aria-label="Delete hunt">✕</button>`}</div>`}).join('')+
     `<div class="acts"><button class="go" data-new>New hunt</button><button data-dup>Copy this hunt</button></div>
-    <p class="muted small" style="margin:14px 0 0">Hunts are saved on this phone, in this browser. Download a backup now and then so you don't lose them if you clear Chrome's data or switch phones.</p>
-    <div class="acts"><button data-backup>Download backup</button><label class="btn" style="margin:0;color:var(--ink);font-size:16px">Restore backup<input type="file" id="rf" accept=".json,application/json" hidden></label></div>`}
+    <p class="muted small" style="margin:14px 0 0">${fbUser?'Your hunts sync to your Google account on every phone and browser you sign in on.':'Hunts are saved on this phone, in this browser. Sign in below to sync them, or download a backup now and then.'}</p>
+    <div class="acts"><button data-backup>Download backup</button><label class="btn" style="margin:0;color:var(--ink);font-size:16px">Restore backup<input type="file" id="rf" accept=".json,application/json" hidden></label></div>
+    <label>Cloud sync</label><p class="muted small" style="margin:0 0 6px">${esc(cloudStatus())}</p>
+    <div class="acts" style="margin-top:0">${fbOn()?(fbUser?'<button data-signout>Sign out</button>':'<button class="go" data-signin>Sign in with Google</button>'):''}</div>`}
   if(kind==='mine'){const ns=names(),my=myName(),j=plan.stands.findIndex(s=>my&&s.hunter.trim()===my),k=i!=null&&i>=0?i:j,s=plan.stands[k];
     h=`<div class="sh"><h2>Find my stand</h2>${X}</div><select id="mS"><option value="">Choose your name…</option>${ns.map(n=>`<option${n===my?' selected':''}>${esc(n)}</option>`).join('')}</select>`+
     (s?`<div class="mine"><div class="muted small">${s.hunter.trim()?esc(s.hunter.trim())+(k===j?', you’re on':' is on'):'Open stand'}</div><h2>#${k+1} ${esc(sName(s,k))}</h2>${s.note?`<div>${esc(s.note)}</div>`:''}<div class="muted small">${esc(fromMeet(s))}</div></div>
@@ -302,6 +367,7 @@ $('#sheet').addEventListener('click',e=>{const b=e.target.closest('button,[data-
   if('pdel' in d){if(b.textContent!=='Tap again to delete'){b.textContent='Tap again to delete';return}plan.paths.splice(psel,1);psel=-1;commit();openSheet('list');return}
   if('off' in d)return saveOffline();if('install' in d){installEvt&&installEvt.prompt();installEvt=null;return}
   if('offclr' in d){if(b.textContent!=='Tap again to clear'){b.textContent='Tap again to clear';return}('caches' in window?caches.delete('hsm-tiles'):Promise.resolve()).then(()=>{try{localStorage.removeItem('hunt-off')}catch(e){}toast('Saved map cleared');openSheet('hunt')});return}
+  if('signin' in d)return cloudSignIn();if('signout' in d){fb&&fb.auth.signOut();toast('Signed out — your hunts stay on this phone');return}
   if('new' in d)return newHunt(false);if('dup' in d)return newHunt(true);if('backup' in d)return backup();if('hunts' in d)return openSheet('hunts');
   if('x' in d)closeSheet();else if('list' in d)openSheet('list');else if('hunt' in d)openSheet('hunt');else if('mineopen' in d)openSheet('mine');
   else if(d.go!=null){const i=+d.go,s=plan.stands[i];sel=i;drawPins();M&&M.go(s,16);view?openSheet('mine',i):openEdit(i)}
@@ -310,7 +376,7 @@ $('#sheet').addEventListener('click',e=>{const b=e.target.closest('button,[data-
   else if('meet' in d)setMode('meet');else if('nomeet' in d){plan.meet=null;commit();openSheet('hunt')}
   else if('wipe' in d){if(b.textContent!=='Tap again to clear'){b.textContent='Tap again to clear';return}plan.stands=[];commit();toast('All stands cleared')}
   else if(d.copy)copy(d.copy,b);else if('native' in d)navigator.share({title:plan.title,text:groupText()}).catch(()=>{});
-  else if('copyplan' in d){view=false;setCur(rid());history.replaceState(null,'',location.pathname);save();$('#bShare').textContent='Share';head();closeSheet();toast('Saved to your hunts — you can edit it now')}});
+  else if('copyplan' in d){view=false;liveId='';if(liveUnsub){liveUnsub();liveUnsub=null}setCur(rid());history.replaceState(null,'',location.pathname);save();$('#bShare').textContent='Share';head();closeSheet();toast('Saved to your hunts — you can edit it now')}});
 $('#sheet').addEventListener('change',e=>{if(e.target.id==='rf'&&e.target.files[0])restore(e.target.files[0])});
 $('#sheet').addEventListener('input',e=>{const t=e.target,s=plan.stands[sel];
   const q=plan.paths[psel];if(t.id==='pN'&&q)q.name=t.value;else if(t.id==='pH'&&q)q.hunter=t.value;else
@@ -359,7 +425,8 @@ async function saveOffline(){if(offBusy)return;if(!('caches' in window)||!window
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e;if(sheet==='hunt')openSheet('hunt')});
 if('serviceWorker' in navigator&&window.isSecureContext&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 
-load();if(view){$('#bShare').textContent='My stand';$('#bAdd').hidden=true}head();startMap();
+load();cloudStart();
+if(view){$('#bShare').textContent='My stand';$('#bAdd').hidden=true}head();startMap();
 if(view)setTimeout(()=>openSheet('mine'),400);else if(!plan.stands.length)setTimeout(()=>toast('Zoom to your land, tap + Stand, then tap each stand spot'),900);
 }
 </script>

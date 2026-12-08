@@ -1,5 +1,5 @@
 // Hunt Stand Map service worker: keeps the app and saved satellite tiles available offline.
-const APP = 'hsm-app-v9';
+const APP = 'hsm-app-v11';
 const TILES = 'hsm-tiles';
 const SHELL = ['./', './index.html', './config.js', './manifest.webmanifest', './icon-192.png', './icon-512.png',
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js', 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'];
@@ -21,6 +21,13 @@ self.addEventListener('fetch', e => {
   // Satellite tiles: saved copy first, otherwise the network.
   if (url.hostname === 'server.arcgisonline.com') {
     e.respondWith(caches.open(TILES).then(c => c.match(req.url)).then(hit => hit || fetch(req)));
+    return;
+  }
+  // GitHub backup calls always go to the network.
+  if (url.hostname === 'api.github.com') return;
+  // Firebase code is kept for offline use; its sign-in and database calls go to the network.
+  if (url.hostname === 'www.gstatic.com' && url.pathname.startsWith('/firebasejs/')) {
+    e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(res => { if (res.ok) { const copy = res.clone(); caches.open(APP).then(c => c.put(req, copy)); } return res; })));
     return;
   }
   // Google Maps can't be stored offline; leave it to the network.
