@@ -42,6 +42,9 @@ label{display:block;font-size:14px;font-weight:600;color:var(--mute);margin:10px
 #mode{background:#16190ff2;color:#fff;border-radius:12px;padding:8px 8px 8px 14px;display:flex;gap:12px;align-items:center;font-weight:600}
 #sheet{position:fixed;z-index:1100;left:0;right:0;bottom:0;max-height:62vh;overflow:auto;background:var(--card);border-radius:18px 18px 0 0;padding:14px 16px calc(env(safe-area-inset-bottom) + 18px);box-shadow:0 -6px 24px #0007;transform:translateY(105%);transition:transform .25s}
 #sheet.open{transform:none}
+#sheet.open.min{transform:translateY(calc(100% - 66px - env(safe-area-inset-bottom)));overflow:hidden}
+#sheet.min .sh{cursor:pointer}
+.sh .end{display:flex;gap:6px;flex:none}
 @media(min-width:760px){#sheet{left:auto;right:12px;bottom:12px;top:auto;width:400px;border-radius:18px;max-height:75vh}}
 .sh{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px}
 .sh h2{font-size:28px}
@@ -286,7 +289,7 @@ const GERR={RefererNotAllowedMapError:'This web address isn’t allowed by your 
   MissingKeyMapError:'No key reached Google. Paste it again in Hunt details.',
   ApiTargetBlockedMapError:'Your key’s API restrictions don’t include Maps JavaScript API. Edit the key and add it.',
   ExpiredKeyMapError:'This key has expired or was deleted. Make a new one in the Cloud console.'};
-let gerr='';const VER='Version 21';
+let gerr='';const VER='Version 22';
 function note(t){let n=$('#note');if(!n){n=document.createElement('div');n.id='note';n.style.cssText='position:fixed;z-index:1150;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 64px);max-width:520px;margin:auto;background:#fbfaf5;color:#16190f;border-left:7px solid #ff5a0a;border-radius:12px;padding:12px 14px;box-shadow:0 4px 18px #0008;font-size:15px';document.body.appendChild(n)}
   n.innerHTML=`<b>Google Maps didn’t work</b><div style="margin:4px 0 8px">${esc(t)}</div><div class="muted small" style="margin-bottom:8px">Showing the free Esri satellite map for now. ${esc(VER)}${gerr?' · Google’s code: '+esc(gerr):''} · page address: ${esc(location.protocol+'//'+location.host)}</div><button id="noteX">OK</button>`;
   $('#noteX').onclick=()=>n.remove()}
@@ -330,7 +333,7 @@ function tap(lat,lng){
   if(mode==='meet'){plan.meet={lat,lng};setMode('idle');commit();openSheet('hunt');return}
   if(mode==='add'){if(plan.stands.length>=MAX){toast('20 stands is the limit');setMode('idle');return}
     plan.stands.push({lat,lng,name:'',hunter:'',note:''});sel=plan.stands.length-1;commit();setMode('add');return}
-  if(sheet)closeSheet()}
+  if(sheet&&!sheetMin)closeSheet()}
 function pathTap(k){if(mode!=='idle')return;psel=k;sel=-1;drawPins();openSheet('pedit',k)}
 function pinTap(id){if(typeof id==='string'&&id[0]==='v')return;if(typeof id==='string'&&id[0]==='p'){if(mode==='idle')pathTap(+id.slice(1));return}if(id==='meet'){isRO()?toast('Meeting spot'):openSheet('hunt');return}sel=id;drawPins();isRO()?openSheet('mine',id):openEdit(id)}
 function setMode(m){mode=m;const on=m!=='idle';$('#mode').hidden=!on;$('#bAdd').hidden=$('#bPath').hidden=isRO();$('#bUndo').hidden=m!=='path';
@@ -357,9 +360,11 @@ async function peopleChange(fn,msg){const m=curMeta();let ed=[...(m.editors||[])
   try{await setPeople(ed,vw);toast(msg)}catch(e){toast(fbErr(e))}if(sheet==='hunt')openSheet('hunt')}
 let lastTab='list';const TABN={hunts:'Hunts',hunt:'Details',list:'Stands'};
 function tabsFor(){return view?['list']:isRO()?['hunts','list']:['hunts','hunt','list']}
-function closeSheet(){$('#sheet').classList.remove('open');sheet='';if(sel>=0||psel>=0){sel=-1;psel=-1;drawPins()}}
+let sheetMin=false;
+function setMin(on){sheetMin=on;const S=$('#sheet');S.classList.toggle('min',on);if(on)S.scrollTop=0;const b=S.querySelector('[data-min]');if(b){b.textContent=on?'▴':'▾';b.setAttribute('aria-label',on?'Expand panel':'Minimize panel')}}
+function closeSheet(){setMin(false);$('#sheet').classList.remove('open');sheet='';if(sel>=0||psel>=0){sel=-1;psel=-1;drawPins()}}
 function openEdit(i){openSheet('edit',i)}
-function openSheet(kind,i){const S=$('#sheet'),keep=sheet===kind&&S.classList.contains('open')?S.scrollTop:0;sheet=kind;delArm=-1;let h='';
+function openSheet(kind,i){const S=$('#sheet'),same=sheet===kind&&S.classList.contains('open'),keep=same?S.scrollTop:0;const ed=k=>k==='edit'||k==='pedit';if(!(ed(sheet)&&ed(kind)&&S.classList.contains('open')))setMin(false);sheet=kind;delArm=-1;let h='';
   const X='<button data-x aria-label="Close">✕</button>';
   if(kind==='list'){const n=plan.stands.length;
     h=`<div class="sh"><h2>Stands (${n}/${MAX})</h2>${X}</div>`+(n?plan.stands.map((s,i)=>`<div class="row" data-go="${i}"><span class="num">${i+1}</span><div class="t"><b>${esc(sName(s,i))}</b><span class="${s.hunter.trim()?'':'opn'}">${esc(s.hunter.trim()||'Open')}</span></div><span class="muted small">${esc(fromMeet(s))}</span></div>`).join('')
@@ -418,7 +423,8 @@ function openSheet(kind,i){const S=$('#sheet'),keep=sheet===kind&&S.classList.co
     `<div class="acts"><button data-list>All stands</button><button data-copyplan>Edit my own copy</button></div>`}
   const tb=tabsFor();if(tb.length>1&&tb.includes(kind)){lastTab=kind;
     h=`<div class="tabs" role="tablist">${tb.map(t=>`<button role="tab" data-tab="${t}" class="${t===kind?'on':''}" aria-selected="${t===kind}">${TABN[t]}</button>`).join('')}${X}</div>`+h.replace(X,'')}
-  S.innerHTML=h;S.classList.add('open');S.scrollTop=keep}
+  if(kind==='edit'||kind==='pedit')h=h.replace(X,`<span class="end"><button data-min aria-label="${sheetMin?'Expand panel':'Minimize panel'}">${sheetMin?'▴':'▾'}</button>${X}</span>`);
+  S.innerHTML=h;S.classList.add('open');S.scrollTop=sheetMin?0:keep}
 function groupText(){const o=[plan.title+(plan.date?' — '+fmtDate(plan.date):'')];if(plan.meet)o.push('Meet: '+pinURL(plan.meet));if(plan.wind)o.push('Wind from '+plan.wind);o.push('');
   plan.stands.forEach((s,i)=>o.push(`#${i+1} ${sName(s,i)} — ${s.hunter.trim()||'OPEN'}${s.note?' ('+s.note+')':''}\n${navURL(s)}`));
   if(plan.paths.length){o.push('','Walkers:');plan.paths.forEach((q,k)=>{const s=pStart(q);o.push(`${PNAMES[PCOL.indexOf(q.color)]} path${q.name.trim()?' "'+q.name.trim()+'"':''} — ${q.hunter.trim()||'OPEN'} (${fmtD(plen(q))})${s?'\nStart: '+navURL(s):''}`)})}
@@ -441,6 +447,7 @@ $('#sheet').addEventListener('click',e=>{const b=e.target.closest('button,[data-
   if(d.prm){if(b.textContent!=='Remove?'){b.textContent='Remove?';return}const em=d.prm;return peopleChange((ed,vw)=>[ed.filter(x=>x!==em),vw.filter(x=>x!==em)],`Stopped sharing with ${em}`)}
   if('signin' in d)return cloudSignIn();if('signout' in d){fb&&fb.auth.signOut();toast('Signed out — your hunts stay on this phone');return}
   if('new' in d)return newHunt(false);if('dup' in d)return newHunt(true);if('backup' in d)return backup();if('hunts' in d)return openSheet('hunts');
+  if('min' in d)return setMin(!sheetMin);
   if('x' in d)closeSheet();else if('list' in d)openSheet('list');else if('hunt' in d)openSheet('hunt');else if('mineopen' in d)openSheet('mine');
   else if(d.go!=null){const i=+d.go,s=plan.stands[i];sel=i;drawPins();M&&M.go(s,16);isRO()?openSheet('mine',i):openEdit(i)}
   else if('move' in d){moving=sel;setMode('add');$('#modeT').textContent=`Tap the new spot for #${moving+1}`}
@@ -449,6 +456,7 @@ $('#sheet').addEventListener('click',e=>{const b=e.target.closest('button,[data-
   else if('wipe' in d){if(b.textContent!=='Tap again to clear'){b.textContent='Tap again to clear';return}plan.stands=[];plan.paths=[];sel=psel=drawing=-1;commit();toast('All stands and paths cleared');openSheet('hunt')}
   else if(d.copy)copy(d.copy,b);else if('native' in d)navigator.share({title:plan.title,text:groupText()}).catch(()=>{});
   else if('copyplan' in d){view=false;liveId='';if(liveUnsub){liveUnsub();liveUnsub=null}setCur(rid());history.replaceState(null,'',location.pathname);save();$('#bShare').textContent='Share';head();closeSheet();toast('Saved to your hunts — you can edit it now')}});
+$('#sheet').addEventListener('click',e=>{if(sheetMin&&e.target.closest('.sh')&&!e.target.closest('button'))setMin(false)});
 $('#sheet').addEventListener('change',e=>{if(e.target.id==='rf'&&e.target.files[0])restore(e.target.files[0])});
 $('#sheet').addEventListener('input',e=>{const t=e.target,s=plan.stands[sel];
   const q=plan.paths[psel];if(t.id==='pN'&&q)q.name=t.value;else if(t.id==='pH'&&q)q.hunter=t.value;else
