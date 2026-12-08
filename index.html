@@ -126,13 +126,14 @@ function load(){const lv=location.hash.match(/^#h=([0-9a-f]{20,})/);
   if(e){setCur(e.id);plan=norm(e.plan)}else{setCur(rid());plan=blank()}}
 function refresh(fit){sel=-1;moving=-1;if(mode!=='idle')setMode('idle');head();drawPins();if(fit&&M&&allPts().length)M.fit(allPts())}
 function openHunt(id){save();const e=getList().find(x=>x.id===id);if(!e)return;setCur(id);plan=norm(e.plan);refresh(true);toast('Opened '+plan.title);openSheet('hunts')}
+const today=()=>{const d=new Date();return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
 function newHunt(copy,o){o={hunters:true,stands:true,paths:true,people:true,...(o||{})};const src=curMeta();save();const p=copy?norm(JSON.parse(JSON.stringify(plan))):blank();
-  if(copy){p.title=(o.title||plan.title+' (copy)').slice(0,60);p.date='';if(!o.stands)p.stands=[];if(!o.paths)p.paths=[];if(!o.hunters){p.roster=[];p.stands.forEach(s=>s.hunter='');p.paths.forEach(q=>q.hunter='')}}
-  setCur(rid());plan=p;save();refresh(false);openSheet('hunt');toast(copy?'Copied — set the new date':'New hunt started');
+  if(copy){p.title=(o.title||plan.title+' (copy)').slice(0,60);if(!o.stands)p.stands=[];if(!o.paths)p.paths=[];if(!o.hunters){p.roster=[];p.stands.forEach(s=>s.hunter='');p.paths.forEach(q=>q.hunter='')}}
+  p.date=today();setCur(rid());plan=p;save();refresh(false);openSheet('hunt');toast(copy?'Copied with today’s date':'New hunt started for today');
   if(copy&&o.people){const me=myEmail(),ed=[...(src.editors||[])],vw=[...(src.viewers||[])];
     if(src.role&&src.role!=='owner'&&src.ownerEmail&&!ed.includes(src.ownerEmail))ed.push(src.ownerEmail);
     const E=ed.filter(x=>x&&x!==me),V=vw.filter(x=>x&&x!==me&&!E.includes(x));
-    if(E.length||V.length){if(fbUser)setPeople(E,V).then(()=>{toast(`Copied — shared with the same ${E.length+V.length===1?'person':(E.length+V.length)+' people'}. Set the new date.`);if(sheet==='hunt')openSheet('hunt')}).catch(e=>toast(fbErr(e)));
+    if(E.length||V.length){if(fbUser)setPeople(E,V).then(()=>{toast(`Copied with today’s date and shared with the same ${E.length+V.length===1?'person':(E.length+V.length)+' people'}`);if(sheet==='hunt')openSheet('hunt')}).catch(e=>toast(fbErr(e)));
       else toast('Copied. Sign in to share it with the same people as the original.')}}}
 function delHunt(id){const dl=getDel();dl[id]=Date.now();putDel(dl);if(typeof cloudDel==='function')cloudDel(id);const l=getList().filter(x=>x.id!==id);putList(l);if(id===curId){if(l[0]){setCur(l[0].id);plan=norm(l[0].plan)}else{setCur(rid());plan=blank();save()}refresh(true)}openSheet('hunts')}
 function backup(){save();const b=new Blob([JSON.stringify({app:'hunt-stand-map',v:1,hunts:getList()},null,1)],{type:'application/json'}),a=document.createElement('a');
@@ -291,7 +292,7 @@ const GERR={RefererNotAllowedMapError:'This web address isn’t allowed by your 
   MissingKeyMapError:'No key reached Google. Paste it again in Hunt details.',
   ApiTargetBlockedMapError:'Your key’s API restrictions don’t include Maps JavaScript API. Edit the key and add it.',
   ExpiredKeyMapError:'This key has expired or was deleted. Make a new one in the Cloud console.'};
-let gerr='';const VER='Version 23';
+let gerr='';const VER='Version 24';
 function note(t){let n=$('#note');if(!n){n=document.createElement('div');n.id='note';n.style.cssText='position:fixed;z-index:1150;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 64px);max-width:520px;margin:auto;background:#fbfaf5;color:#16190f;border-left:7px solid #ff5a0a;border-radius:12px;padding:12px 14px;box-shadow:0 4px 18px #0008;font-size:15px';document.body.appendChild(n)}
   n.innerHTML=`<b>Google Maps didn’t work</b><div style="margin:4px 0 8px">${esc(t)}</div><div class="muted small" style="margin-bottom:8px">Showing the free Esri satellite map for now. ${esc(VER)}${gerr?' · Google’s code: '+esc(gerr):''} · page address: ${esc(location.protocol+'//'+location.host)}</div><button id="noteX">OK</button>`;
   $('#noteX').onclick=()=>n.remove()}
@@ -408,8 +409,12 @@ function openSheet(kind,i){const S=$('#sheet'),same=sheet===kind&&S.classList.co
     <textarea id="gt" readonly>${esc(g)}</textarea><div class="acts"><button class="go" data-copy="gt">Copy group text</button>${navigator.share?'<button data-native>Share…</button>':''}</div>
     <label>Map link — hunters see this satellite map with every stand</label><p class="muted small" style="margin:0 0 6px">${live?'Live link: hunters always see your latest changes.':fbOn()?'Snapshot link: it shows the hunt as it is now. Sign in under Hunts for a live link.':'Snapshot link: it shows the hunt as it is now.'}</p>${file?'<p class="warn">Put this file on a website first (see the setup notes) — a file on your phone can’t be opened from a link.</p>':''}
     <textarea id="lk" readonly style="min-height:70px">${esc(link)}</textarea><div class="acts"><button data-copy="lk">Copy map link</button></div>`}
-  if(kind==='hunts'){const l=getList().sort((a,b)=>b.updated-a.updated);
-    h=`<div class="sh"><h2>Saved hunts (${l.length})</h2>${X}</div><p class="muted small" style="margin:0 0 4px">Everything saves automatically as you work.</p>`+
+  if(kind==='hunts'){const all=getList().sort((a,b)=>(String(norm(b.plan).date).localeCompare(String(norm(a.plan).date)))||b.updated-a.updated),yr=x=>(/^(\d{4})-/.exec(norm(x.plan).date)||[])[1]||'none';
+    const years=[...new Set(all.map(yr))].sort((a,b)=>a==='none'?1:b==='none'?-1:b-a);let fy=(()=>{try{return localStorage.getItem('hunt-year')||'all'}catch(e){return'all'}})();if(fy!=='all'&&!years.includes(fy))fy='all';
+    const l=fy==='all'?all:all.filter(x=>yr(x)===fy);
+    h=`<div class="sh"><h2>Saved hunts (${fy==='all'?all.length:l.length+' of '+all.length})</h2>${X}</div>
+    <div style="display:flex;gap:10px;align-items:center;margin:0 0 6px"><label for="hY" style="margin:0;flex:none">Show</label><select id="hY" style="flex:1"><option value="all">All hunts</option>${years.map(y=>`<option value="${y}"${y===fy?' selected':''}>${y==='none'?'No date':y}</option>`).join('')}</select></div>
+    <p class="muted small" style="margin:0 0 4px">Everything saves automatically as you work.</p>`+(l.length?'':'<p class="muted">No hunts in that year.</p>')+
     l.map(x=>{const p=norm(x.plan),on=x.id===curId;return`<div class="row" data-open="${esc(x.id)}"><span class="num" style="${on?'':'background:#ddd8c6'}">${p.stands.length}</span><div class="t"><b>${esc(p.title)}</b><span class="muted small">${esc([p.date?fmtDate(p.date):'No date',p.stands.length+' stands',x.role==='editor'?'shared by '+x.ownerEmail+' · can edit':x.role==='viewer'?'shared by '+x.ownerEmail+' · view only':(x.editors||[]).length+(x.viewers||[]).length?'shared with '+((x.editors||[]).length+(x.viewers||[]).length):'',on?'open now':''].filter(Boolean).join(' · '))}</span></div>${on||(x.role&&x.role!=='owner')?'':`<button data-rm="${esc(x.id)}" aria-label="Delete hunt">✕</button>`}</div>`}).join('')+
     `<div class="acts"><button class="go" data-new>New hunt</button><button data-dup>Copy this hunt</button></div>
     <p class="muted small" style="margin:14px 0 0">${fbUser?'Your hunts sync to your Google account on every phone and browser you sign in on.':'Hunts are saved on this phone, in this browser. Sign in below to sync them, or download a backup now and then.'}</p>
@@ -423,7 +428,7 @@ function openSheet(kind,i){const S=$('#sheet'),same=sheet===kind&&S.classList.co
     <label>Include</label>
     ${cb('cH','Hunters and their assignments',hn)}${cb('cS','Stands',plan.stands.length)}${cb('cP','Walker paths',plan.paths.length)}
     ${cb('cE','Share with the same people',ppl,!ppl||!fbUser)}${!fbUser&&ppl?'<p class="muted small" style="margin:0">Sign in to share the copy.</p>':!ppl?'<p class="muted small" style="margin:0">This hunt isn’t shared with anyone.</p>':''}
-    <p class="muted small">The meeting spot and wind come along too. The date is left blank.</p>
+    <p class="muted small">The meeting spot and wind come along too. The date is set to today; change it under Details.</p>
     <div class="acts"><button class="go" data-docopy>Make copy</button><button data-hunts>Cancel</button></div>`}
   if(kind==='mine'){const ns=names(),my=myName(),j=plan.stands.findIndex(s=>my&&s.hunter.trim()===my),k=i!=null&&i>=0?i:j,s=plan.stands[k];
     h=`<div class="sh"><h2>Find my stand</h2>${X}</div><select id="mS"><option value="">Choose your name…</option>${ns.map(n=>`<option${n===my?' selected':''}>${esc(n)}</option>`).join('')}</select>`+
@@ -479,6 +484,7 @@ $('#sheet').addEventListener('input',e=>{const t=e.target,s=plan.stands[sel];
   else if(t.id==='mS'){try{localStorage.setItem('hunt-me',t.value)}catch(x){}drawPins();openSheet('mine');const j=plan.stands.findIndex(s=>s.hunter.trim()===t.value);if(j>=0&&M)M.go(plan.stands[j],16);return}
   else return;save();drawPins();head()});
 $('#sheet').addEventListener('change',e=>{const t=e.target;
+  if(t.id==='hY'){try{localStorage.setItem('hunt-year',t.value)}catch(x){}openSheet('hunts');return}
   if((t.id==='eH'&&plan.stands[sel])||(t.id==='pH'&&plan.paths[psel])){const name=t.value.trim();if(!name)return;const key=name.toLowerCase(),moved=[];
     plan.stands.forEach((s,k)=>{if(!(t.id==='eH'&&k===sel)&&s.hunter.trim().toLowerCase()===key){s.hunter='';moved.push(`stand #${k+1} ${sName(s,k)}`)}});
     plan.paths.forEach((q,k)=>{if(!(t.id==='pH'&&k===psel)&&q.hunter.trim().toLowerCase()===key){q.hunter='';moved.push(pName(q,k))}});
