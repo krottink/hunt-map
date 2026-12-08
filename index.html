@@ -313,7 +313,7 @@ const GERR={RefererNotAllowedMapError:'This web address isn’t allowed by your 
   MissingKeyMapError:'No key reached Google. Paste it again in Hunt details.',
   ApiTargetBlockedMapError:'Your key’s API restrictions don’t include Maps JavaScript API. Edit the key and add it.',
   ExpiredKeyMapError:'This key has expired or was deleted. Make a new one in the Cloud console.'};
-let gerr='';const VER='Version 27';
+let gerr='';const VER='Version 28';
 function note(t){let n=$('#note');if(!n){n=document.createElement('div');n.id='note';n.style.cssText='position:fixed;z-index:1150;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 64px);max-width:520px;margin:auto;background:#fbfaf5;color:#16190f;border-left:7px solid #ff5a0a;border-radius:12px;padding:12px 14px;box-shadow:0 4px 18px #0008;font-size:15px';document.body.appendChild(n)}
   n.innerHTML=`<b>Google Maps didn’t work</b><div style="margin:4px 0 8px">${esc(t)}</div><div class="muted small" style="margin-bottom:8px">Showing the free Esri satellite map for now. ${esc(VER)}${gerr?' · Google’s code: '+esc(gerr):''} · page address: ${esc(location.protocol+'//'+location.host)}</div><button id="noteX">OK</button>`;
   $('#noteX').onclick=()=>n.remove()}
@@ -386,7 +386,8 @@ function tap(lat,lng){
     plan.stands.push({lat,lng,name:'',hunter:'',note:''});sel=plan.stands.length-1;commit();setMode('add');return}
   if(sheet&&!sheetMin)closeSheet()}
 function pathTap(k){if(mode!=='idle')return;psel=k;sel=-1;drawPins();openSheet('pedit',k)}
-function pinTap(id){if(typeof id==='string'&&(id[0]==='v'||id[0]==='x'))return;if(typeof id==='string'&&id[0]==='S'){if(mode==='idle')shotTap(+id.slice(1));return}if(typeof id==='string'&&id[0]==='D'){if(mode==='idle')deerTap(+id.slice(1));return}if(typeof id==='string'&&id[0]==='p'){if(mode==='idle')pathTap(+id.slice(1));return}if(id==='meet'){isRO()?toast('Meeting spot'):openSheet('hunt');return}sel=id;drawPins();isRO()?openSheet('mine',id):openEdit(id)}
+function pinTap(id){if(typeof id==='string'&&(id[0]==='v'||id[0]==='x'))return;if(typeof id==='string'&&id[0]==='S'){if(mode==='idle')shotTap(+id.slice(1));return}if(typeof id==='string'&&id[0]==='D'){if(mode==='idle')deerTap(+id.slice(1));return}if(typeof id==='string'&&id[0]==='p'){if(mode==='idle')pathTap(+id.slice(1));return}if(id==='meet'){isRO()?toast('Meeting spot'):openSheet('hunt');return}if(!isRO()&&sel===id&&sheet==='edit'){setMin(false);const e=document.getElementById('eH');if(e){e.focus();try{e.showPicker()}catch(x){}}return}
+  sel=id;drawPins();isRO()?openSheet('mine',id):openEdit(id)}
 function setMode(m){mode=m;const on=m!=='idle';$('#mode').hidden=!on;$('#bAdd').hidden=$('#bPath').hidden=$('#bDeer').hidden=$('#bShot').hidden=isRO();$('#bUndo').hidden=m!=='path'&&m!=='deer';
   const dOn=m==='deer',shOn=m==='shot';$('#bShot').classList.toggle('on',shOn);$('#bShot').setAttribute('aria-pressed',shOn);$('#bDeer').classList.toggle('on',dOn);$('#bDeer').setAttribute('aria-pressed',dOn);const dq=plan.deer[ddraw];
   const sOn=m==='add'&&moving<0,pOn=m==='path';$('#bAdd').classList.toggle('on',sOn);$('#bPath').classList.toggle('on',pOn);$('#bAdd').setAttribute('aria-pressed',sOn);$('#bPath').setAttribute('aria-pressed',pOn);
@@ -462,7 +463,7 @@ function openSheet(kind,i){const S=$('#sheet'),same=sheet===kind&&S.classList.co
   if(kind==='edit'){const s=plan.stands[i];sel=i;drawPins();
     h=`<div class="sh"><h2><span class="num" style="display:inline-grid;vertical-align:middle">${i+1}</span> Stand</h2>${X}</div>
     <label for="eN">Name</label><input id="eN" value="${esc(s.name)}" placeholder="Creek ladder" maxlength="40">
-    <div class="two"><div><label for="eH">Hunter</label><input id="eH" list="roster" value="${esc(s.hunter)}" placeholder="Open"><datalist id="roster">${names().map(x=>`<option value="${esc(x)}">`).join('')}</datalist></div>
+    <div class="two"><div><label for="eH">Hunter</label><select id="eH"><option value="">— Open —</option>${names().map(x=>`<option value="${esc(x)}"${x===s.hunter.trim()?' selected':''}>${esc(x)}</option>`).join('')}<option value="__new">New name…</option></select><input id="eHn" placeholder="Hunter’s name" maxlength="40" hidden style="margin-top:6px"></div>
     <div><label for="eO">Note</label><input id="eO" value="${esc(s.note)}" placeholder="Walk in from east" maxlength="80"></div></div>
     <p class="muted small">${r5(s.lat)}, ${r5(s.lng)}${plan.meet?' · '+esc(fromMeet(s)):''}<br>Drag the pin on the map to move it.</p>
     <div class="acts"><a class="btn go" href="${navURL(s)}" target="_blank" rel="noopener">Directions</a><button data-move>Move pin</button><button data-del>Delete</button><button data-list>All stands</button></div>`}
@@ -562,7 +563,7 @@ $('#sheet').addEventListener('input',e=>{const t=e.target,s=plan.stands[sel];
   const sq=plan.shots[ssel];if(sq&&(t.id==='sH'||t.id==='sN')){if(t.id==='sH')sq.hunter=t.value.slice(0,40);else sq.note=t.value.slice(0,120);save();drawPins();return}
   const dq=plan.deer[dsel];if(t.id==='dN'&&dq){dq.note=t.value.slice(0,120);save();return}
   const q=plan.paths[psel];if(t.id==='pN'&&q)q.name=t.value;else if(t.id==='pH'&&q)q.hunter=t.value;else
-  if(t.id==='eN'&&s)s.name=t.value;else if(t.id==='eH'&&s)s.hunter=t.value;else if(t.id==='eO'&&s)s.note=t.value;
+  if(t.id==='eN'&&s)s.name=t.value;else if(t.id==='eH'&&s){if(t.value==='__new')return;s.hunter=t.value}else if(t.id==='eO'&&s)s.note=t.value;
   else if(t.id==='hT')plan.title=t.value.slice(0,60)||'Our hunt';else if(t.id==='hD')plan.date=t.value;else if(t.id==='hW')plan.wind=t.value;
   else if(t.id==='hR')plan.roster=t.value.split('\n').map(x=>x.trim()).filter(Boolean).slice(0,MAX);
   else if(t.id==='hK'){try{localStorage.setItem('hunt-gkey',t.value.trim())}catch(x){}return}
@@ -570,10 +571,14 @@ $('#sheet').addEventListener('input',e=>{const t=e.target,s=plan.stands[sel];
   else return;save();drawPins();head()});
 $('#sheet').addEventListener('change',e=>{const t=e.target;
   if(t.id==='hY'){try{localStorage.setItem('hunt-year',t.value)}catch(x){}openSheet('hunts');return}
-  if((t.id==='eH'&&plan.stands[sel])||(t.id==='pH'&&plan.paths[psel])){const name=t.value.trim();if(!name)return;const key=name.toLowerCase(),moved=[];
-    plan.stands.forEach((s,k)=>{if(!(t.id==='eH'&&k===sel)&&s.hunter.trim().toLowerCase()===key){s.hunter='';moved.push(`stand #${k+1} ${sName(s,k)}`)}});
+  if(t.id==='eH'&&t.value==='__new'){const n=document.getElementById('eHn');if(n){n.hidden=false;n.focus()}return}
+  if(t.id==='eHn'&&plan.stands[sel]){const nm=t.value.trim();if(!nm)return;plan.stands[sel].hunter=nm;if(!plan.roster.some(x=>x.toLowerCase()===nm.toLowerCase())&&plan.roster.length<MAX)plan.roster.push(nm)}
+  if(t.id==='eH'&&plan.stands[sel]&&!t.value){save();drawPins();return}
+  if((t.id==='eH'&&plan.stands[sel])||(t.id==='eHn'&&plan.stands[sel])||(t.id==='pH'&&plan.paths[psel])){const name=t.value.trim();if(!name)return;const key=name.toLowerCase(),moved=[];
+    plan.stands.forEach((s,k)=>{if(!((t.id==='eH'||t.id==='eHn')&&k===sel)&&s.hunter.trim().toLowerCase()===key){s.hunter='';moved.push(`stand #${k+1} ${sName(s,k)}`)}});
     plan.paths.forEach((q,k)=>{if(!(t.id==='pH'&&k===psel)&&q.hunter.trim().toLowerCase()===key){q.hunter='';moved.push(pName(q,k))}});
-    if(moved.length){save();drawPins();toast(`${name} moved here — ${moved.join(', ')} ${moved.length>1?'are':'is'} now open`)}return}
+    if(moved.length){save();drawPins();toast(`${name} moved here — ${moved.join(', ')} ${moved.length>1?'are':'is'} now open`)}
+    if(t.id==='eHn'){save();drawPins();openSheet('edit',sel)}else if(t.id==='eH'){save();drawPins()}return}
   const pr=e.target.dataset&&e.target.dataset.prole;if(pr){const r=e.target.value;peopleChange((ed,vw)=>r==='editor'?[[...ed.filter(x=>x!==pr),pr],vw.filter(x=>x!==pr)]:[ed.filter(x=>x!==pr),[...vw.filter(x=>x!==pr),pr]],r==='editor'?`${pr} can now edit`:`${pr} can now only view`);return}
   if(e.target.id==='hK')toast('Reload the page to switch to Google Maps')});
 $('#bHunt').onclick=()=>{const t=tabsFor();if(sheet&&t.includes(sheet))return closeSheet();openSheet(t.includes(lastTab)?lastTab:'list')};$('#bShare').onclick=()=>view?openSheet('mine'):openSheet('share');
