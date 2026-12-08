@@ -29,6 +29,7 @@ label{display:block;font-size:14px;font-weight:600;color:var(--mute);margin:10px
 #top h1{flex:1;color:#fff;font-size:26px;text-shadow:0 1px 4px #000;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
 #top button{background:#fffffff0;border:0;padding:8px 11px}
 @media(max-width:400px){#top h1{font-size:21px}#top button{padding:8px 9px;font-size:15px}}
+@media(max-width:360px){#top{gap:5px}#top button{padding:8px 7px;font-size:14px}}
 #wind{position:fixed;z-index:1000;right:10px;top:calc(env(safe-area-inset-top) + 64px);background:#000b;color:#9fd0ff;border-radius:10px;padding:6px 10px;font-weight:600;display:flex;gap:6px;align-items:center}
 /* bottom */
 #bar{position:fixed;z-index:1000;left:0;right:0;bottom:0;padding:10px 10px calc(env(safe-area-inset-bottom) + 12px);display:flex;gap:8px;justify-content:center;flex-wrap:wrap;pointer-events:none}
@@ -67,7 +68,7 @@ textarea{min-height:150px;font-size:15px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body>
 <div id="mapwrap"><div id="map"></div></div>
-<div id="top"><h1 id="ttl" title="Hunt details">Hunt stand map</h1><button id="bHunts">Hunts</button><button id="bList">Stands</button><button id="bShare">Share</button></div>
+<div id="top"><h1 id="ttl" title="Hunt details">Hunt stand map</h1><button id="bInstall" class="go" hidden>Install</button><button id="bHunts">Hunts</button><button id="bList">Stands</button><button id="bShare">Share</button></div>
 <div id="wind" hidden></div>
 <div id="bar"><button id="bMe" aria-label="Show my location">◎ Me</button><button class="go" id="bAdd">+ Stand</button><button id="bPath">+ Path</button><div id="mode" hidden><span id="modeT"></span><button id="bUndo" hidden>Undo</button><button id="bDone">Done</button></div></div>
 <div id="sheet" role="dialog" aria-label="Details"></div>
@@ -138,6 +139,7 @@ function restore(file){const r=new FileReader();r.onload=()=>{try{const j=JSON.p
 const FB=(window.HUNT_CONFIG||{}).firebase;let fb=null,fbUser=null,fbUnsub=null,liveId='',liveUnsub=null,liveFit=false,cloudInfo='',cloudTimer=0;const dirty=new Set();
 const fbOn=()=>!!(FB&&FB.apiKey&&FB.projectId);
 const tstr=()=>new Date().toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
+const cloudUi=()=>{const el=document.getElementById('cloudS');if(el)el.textContent=cloudStatus()};
 const typing=()=>{const a=document.activeElement;return!!(a&&sheet&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))};
 function getSynced(){try{return JSON.parse(localStorage.getItem('hunt-synced')||'{}')||{}}catch(e){return{}}}
 function putSynced(s){try{localStorage.setItem('hunt-synced',JSON.stringify(s))}catch(e){}}
@@ -155,7 +157,7 @@ function cloudDirty(id){if(!fbUser||view||!id)return;dirty.add(id);clearTimeout(
 function cloudFlush(){clearTimeout(cloudTimer);if(!fbUser){dirty.clear();return}const l=getList(),ids=[...dirty];dirty.clear();if(!ids.includes(curId)&&l.some(x=>x.id===curId))ids.push(curId);
   ids.forEach(id=>{const e=l.find(x=>x.id===id);if(!e)return;
     fb.db.collection('hunts').doc(id).set({owner:fbUser.uid,updated:+e.updated||Date.now(),title:e.plan.title,planJson:JSON.stringify(e.plan)})
-      .then(()=>{const s=getSynced();s[id]=1;putSynced(s);cloudInfo='Synced '+tstr();if(sheet==='hunts'&&!typing())openSheet('hunts')})
+      .then(()=>{const s=getSynced();s[id]=1;putSynced(s);cloudInfo='Synced '+tstr();cloudUi()})
       .catch(err=>{cloudInfo=fbErr(err)})})}
 function cloudDel(id){const s=getSynced();delete s[id];putSynced(s);if(fbUser)fb.db.collection('hunts').doc(id).delete().catch(err=>{cloudInfo=fbErr(err)})}
 /* bring this phone and the cloud into agreement: newest copy of each hunt wins, deletes carry over */
@@ -180,8 +182,9 @@ async function cloudStart(){if(!fbOn())return;try{await loadFirebase()}catch(e){
   fb.auth.getRedirectResult().catch(e=>{cloudInfo=fbErr(e)});
   fb.auth.onAuthStateChanged(u=>{fbUser=u;if(fbUnsub){fbUnsub();fbUnsub=null}
     if(u){cloudInfo='Syncing…';fbUnsub=fb.db.collection('hunts').where('owner','==',u.uid).onSnapshot(snap=>{const cloud={};
-        snap.forEach(d=>{const x=d.data();cloud[d.id]={updated:+x.updated||0,planJson:x.planJson}});reconcile(cloud);cloudInfo='Synced '+tstr();if(sheet==='hunts'&&!typing())openSheet('hunts')},
-      e=>{cloudInfo=fbErr(e);if(sheet==='hunts')openSheet('hunts')})}
+        snap.forEach(d=>{const x=d.data();cloud[d.id]={updated:+x.updated||0,planJson:x.planJson}});const before=JSON.stringify(getList());reconcile(cloud);cloudInfo='Synced '+tstr();
+        if(sheet==='hunts'&&!typing()&&JSON.stringify(getList())!==before)openSheet('hunts');else cloudUi()},
+      e=>{cloudInfo=fbErr(e);cloudUi()})}
     else cloudInfo='';if(sheet==='hunts'&&!typing())openSheet('hunts')})}
 
 /* ---------- helpers ---------- */
@@ -243,7 +246,7 @@ const GERR={RefererNotAllowedMapError:'This web address isn’t allowed by your 
   MissingKeyMapError:'No key reached Google. Paste it again in Hunt details.',
   ApiTargetBlockedMapError:'Your key’s API restrictions don’t include Maps JavaScript API. Edit the key and add it.',
   ExpiredKeyMapError:'This key has expired or was deleted. Make a new one in the Cloud console.'};
-let gerr='';const VER='Version 11';
+let gerr='';const VER='Version 13';
 function note(t){let n=$('#note');if(!n){n=document.createElement('div');n.id='note';n.style.cssText='position:fixed;z-index:1150;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 64px);max-width:520px;margin:auto;background:#fbfaf5;color:#16190f;border-left:7px solid #ff5a0a;border-radius:12px;padding:12px 14px;box-shadow:0 4px 18px #0008;font-size:15px';document.body.appendChild(n)}
   n.innerHTML=`<b>Google Maps didn’t work</b><div style="margin:4px 0 8px">${esc(t)}</div><div class="muted small" style="margin-bottom:8px">Showing the free Esri satellite map for now. ${esc(VER)}${gerr?' · Google’s code: '+esc(gerr):''} · page address: ${esc(location.protocol+'//'+location.host)}</div><button id="noteX">OK</button>`;
   $('#noteX').onclick=()=>n.remove()}
@@ -295,7 +298,7 @@ const myName=()=>{try{return localStorage.getItem('hunt-me')||''}catch(e){return
 /* ---------- sheets ---------- */
 function closeSheet(){$('#sheet').classList.remove('open');sheet='';if(sel>=0||psel>=0){sel=-1;psel=-1;drawPins()}}
 function openEdit(i){openSheet('edit',i)}
-function openSheet(kind,i){sheet=kind;delArm=-1;const S=$('#sheet');let h='';
+function openSheet(kind,i){const S=$('#sheet'),keep=sheet===kind&&S.classList.contains('open')?S.scrollTop:0;sheet=kind;delArm=-1;let h='';
   const X='<button data-x aria-label="Close">✕</button>';
   if(kind==='list'){const n=plan.stands.length;
     h=`<div class="sh"><h2>Stands (${n}/${MAX})</h2>${X}</div>`+(n?plan.stands.map((s,i)=>`<div class="row" data-go="${i}"><span class="num">${i+1}</span><div class="t"><b>${esc(sName(s,i))}</b><span class="${s.hunter.trim()?'':'open'}">${esc(s.hunter.trim()||'Open')}</span></div><span class="muted small">${esc(fromMeet(s))}</span></div>`).join('')
@@ -329,20 +332,20 @@ function openSheet(kind,i){sheet=kind;delArm=-1;const S=$('#sheet');let h='';
     ${GOOGLE_KEY?'':`<label for="hK">Google Maps API key (optional)</label><input id="hK" value="${esc((()=>{try{return localStorage.getItem('hunt-gkey')||''}catch(e){return''}})())}" placeholder="Leave blank for free Esri satellite">`}
     <div class="acts"><button data-list>Stands</button><button data-hunts>Saved hunts</button><button data-wipe>Clear all stands</button></div>
     <label>Offline map</label><p class="muted small" id="offS" style="margin:0 0 6px">${esc(offInfo())}</p>
-    <div class="acts" style="margin-top:0"><button class="go" data-off>Save map for offline</button><button data-offclr>Clear saved map</button>${installEvt?'<button data-install>Install app</button>':''}</div>
+    <div class="acts" style="margin-top:0"><button class="go" data-off>Save map for offline</button><button data-offclr>Clear saved map</button></div>
     <p class="muted small">${esc(VER)} · map: ${M?(M.kind==='g'?'Google':'Esri (free)'):'loading'}</p>`}
   if(kind==='share'){const live=!!fbUser;if(live)cloudFlush();const g=groupText(),link=location.href.split('#')[0]+(live?'#h='+curId:'#p='+enc(plan)),file=location.protocol==='file:';
     h=`<div class="sh"><h2>Text the crew</h2>${X}</div><p class="muted small" style="margin:0">Each link opens that stand in Google Maps. Hunters need nothing installed.</p>
     <textarea id="gt" readonly>${esc(g)}</textarea><div class="acts"><button class="go" data-copy="gt">Copy group text</button>${navigator.share?'<button data-native>Share…</button>':''}</div>
     <label>Map link — hunters see this satellite map with every stand</label><p class="muted small" style="margin:0 0 6px">${live?'Live link: hunters always see your latest changes.':fbOn()?'Snapshot link: it shows the hunt as it is now. Sign in under Hunts for a live link.':'Snapshot link: it shows the hunt as it is now.'}</p>${file?'<p class="warn">Put this file on a website first (see the setup notes) — a file on your phone can’t be opened from a link.</p>':''}
     <textarea id="lk" readonly style="min-height:70px">${esc(link)}</textarea><div class="acts"><button data-copy="lk">Copy map link</button></div>`}
-  if(kind==='hunts'){save();const l=getList().sort((a,b)=>b.updated-a.updated);
+  if(kind==='hunts'){const l=getList().sort((a,b)=>b.updated-a.updated);
     h=`<div class="sh"><h2>Saved hunts (${l.length})</h2>${X}</div><p class="muted small" style="margin:0 0 4px">Everything saves automatically as you work.</p>`+
     l.map(x=>{const p=norm(x.plan),on=x.id===curId;return`<div class="row" data-open="${esc(x.id)}"><span class="num" style="${on?'':'background:#ddd8c6'}">${p.stands.length}</span><div class="t"><b>${esc(p.title)}</b><span class="muted small">${esc([p.date?fmtDate(p.date):'No date',p.stands.length+' stands',on?'open now':''].filter(Boolean).join(' · '))}</span></div>${on?'':`<button data-rm="${esc(x.id)}" aria-label="Delete hunt">✕</button>`}</div>`}).join('')+
     `<div class="acts"><button class="go" data-new>New hunt</button><button data-dup>Copy this hunt</button></div>
     <p class="muted small" style="margin:14px 0 0">${fbUser?'Your hunts sync to your Google account on every phone and browser you sign in on.':'Hunts are saved on this phone, in this browser. Sign in below to sync them, or download a backup now and then.'}</p>
     <div class="acts"><button data-backup>Download backup</button><label class="btn" style="margin:0;color:var(--ink);font-size:16px">Restore backup<input type="file" id="rf" accept=".json,application/json" hidden></label></div>
-    <label>Cloud sync</label><p class="muted small" style="margin:0 0 6px">${esc(cloudStatus())}</p>
+    <label>Cloud sync</label><p class="muted small" id="cloudS" style="margin:0 0 6px">${esc(cloudStatus())}</p>
     <div class="acts" style="margin-top:0">${fbOn()?(fbUser?'<button data-signout>Sign out</button>':'<button class="go" data-signin>Sign in with Google</button>'):''}</div>`}
   if(kind==='mine'){const ns=names(),my=myName(),j=plan.stands.findIndex(s=>my&&s.hunter.trim()===my),k=i!=null&&i>=0?i:j,s=plan.stands[k];
     h=`<div class="sh"><h2>Find my stand</h2>${X}</div><select id="mS"><option value="">Choose your name…</option>${ns.map(n=>`<option${n===my?' selected':''}>${esc(n)}</option>`).join('')}</select>`+
@@ -351,7 +354,7 @@ function openSheet(kind,i){sheet=kind;delArm=-1;const S=$('#sheet');let h='';
     plan.paths.map((q,pk)=>[q,pk]).filter(([q])=>my&&q.hunter.trim()===my).map(([q,pk])=>{const st=pStart(q);return`<div class="mine" style="border-left-color:${q.color}"><div class="muted small">${esc(my)}, you’re walking</div><h2>${esc(pName(q,pk))}</h2><div class="muted small">${fmtD(plen(q))}${st&&plan.meet?' · starts '+esc(fromMeet(st)):''}</div></div>
       <div class="acts">${st?`<a class="btn go" href="${navURL(st)}" target="_blank" rel="noopener">Directions to start</a>`:''}<button data-pgo="${pk}">Show path</button></div>`}).join('')+
     `<div class="acts"><button data-list>All stands</button><button data-copyplan>Edit my own copy</button></div>`}
-  S.innerHTML=h;S.classList.add('open');S.scrollTop=0}
+  S.innerHTML=h;S.classList.add('open');S.scrollTop=keep}
 function groupText(){const o=[plan.title+(plan.date?' — '+fmtDate(plan.date):'')];if(plan.meet)o.push('Meet: '+pinURL(plan.meet));if(plan.wind)o.push('Wind from '+plan.wind);o.push('');
   plan.stands.forEach((s,i)=>o.push(`#${i+1} ${sName(s,i)} — ${s.hunter.trim()||'OPEN'}${s.note?' ('+s.note+')':''}\n${navURL(s)}`));
   if(plan.paths.length){o.push('','Walkers:');plan.paths.forEach((q,k)=>{const s=pStart(q);o.push(`${PNAMES[PCOL.indexOf(q.color)]} path${q.name.trim()?' "'+q.name.trim()+'"':''} — ${q.hunter.trim()||'OPEN'} (${fmtD(plen(q))})${s?'\nStart: '+navURL(s):''}`)})}
@@ -422,7 +425,10 @@ async function saveOffline(){if(offBusy)return;if(!('caches' in window)||!window
   await Promise.all(Array.from({length:6},work));offBusy=false;
   if(ok){try{localStorage.setItem('hunt-off',JSON.stringify({when:Date.now(),zmax,n:ok}))}catch(e){}}
   toast(bad?`Saved ${ok} map pieces, ${bad} failed — try again on Wi-Fi`:'Map saved — it will work with no signal');if(sheet==='hunt')openSheet('hunt')}
-window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e;if(sheet==='hunt')openSheet('hunt')});
+const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e;$('#bInstall').hidden=standalone()});
+window.addEventListener('appinstalled',()=>{installEvt=null;$('#bInstall').hidden=true;toast('Installed — open Stand Map from your home screen')});
+$('#bInstall').onclick=()=>{if(!installEvt)return;const ev=installEvt;ev.prompt();(ev.userChoice||Promise.resolve()).then(c=>{if(c&&c.outcome==='accepted'){installEvt=null;$('#bInstall').hidden=true}}).catch(()=>{})};
 if('serviceWorker' in navigator&&window.isSecureContext&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 
 load();cloudStart();
