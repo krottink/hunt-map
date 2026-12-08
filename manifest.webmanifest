@@ -2,7 +2,7 @@
   "name": "Hunt Stand Map",
   "short_name": "Stand Map",
   "description": "Mark hunting stands on a satellite map, assign hunters, and text everyone directions.",
-  "start_url": "./",
+  "start_url": "./?source=pwa",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",

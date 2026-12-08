@@ -246,7 +246,7 @@ const GERR={RefererNotAllowedMapError:'This web address isn’t allowed by your 
   MissingKeyMapError:'No key reached Google. Paste it again in Hunt details.',
   ApiTargetBlockedMapError:'Your key’s API restrictions don’t include Maps JavaScript API. Edit the key and add it.',
   ExpiredKeyMapError:'This key has expired or was deleted. Make a new one in the Cloud console.'};
-let gerr='';const VER='Version 13';
+let gerr='';const VER='Version 14';
 function note(t){let n=$('#note');if(!n){n=document.createElement('div');n.id='note';n.style.cssText='position:fixed;z-index:1150;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 64px);max-width:520px;margin:auto;background:#fbfaf5;color:#16190f;border-left:7px solid #ff5a0a;border-radius:12px;padding:12px 14px;box-shadow:0 4px 18px #0008;font-size:15px';document.body.appendChild(n)}
   n.innerHTML=`<b>Google Maps didn’t work</b><div style="margin:4px 0 8px">${esc(t)}</div><div class="muted small" style="margin-bottom:8px">Showing the free Esri satellite map for now. ${esc(VER)}${gerr?' · Google’s code: '+esc(gerr):''} · page address: ${esc(location.protocol+'//'+location.host)}</div><button id="noteX">OK</button>`;
   $('#noteX').onclick=()=>n.remove()}
@@ -425,9 +425,13 @@ async function saveOffline(){if(offBusy)return;if(!('caches' in window)||!window
   await Promise.all(Array.from({length:6},work));offBusy=false;
   if(ok){try{localStorage.setItem('hunt-off',JSON.stringify({when:Date.now(),zmax,n:ok}))}catch(e){}}
   toast(bad?`Saved ${ok} map pieces, ${bad} failed — try again on Wi-Fi`:'Map saved — it will work with no signal');if(sheet==='hunt')openSheet('hunt')}
-const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+try{if(new URLSearchParams(location.search).get('source')==='pwa')sessionStorage.setItem('hunt-pwa','1')}catch(e){}
+/* true when running as the installed app, however Android or Chrome opens it */
+const standalone=()=>['standalone','fullscreen','minimal-ui','window-controls-overlay'].some(m=>matchMedia(`(display-mode: ${m})`).matches)||navigator.standalone===true||
+  document.referrer.startsWith('android-app://')||(()=>{try{return sessionStorage.getItem('hunt-pwa')==='1'}catch(e){return false}})();
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e;$('#bInstall').hidden=standalone()});
 window.addEventListener('appinstalled',()=>{installEvt=null;$('#bInstall').hidden=true;toast('Installed — open Stand Map from your home screen')});
+if(standalone())$('#bInstall').hidden=true;
 $('#bInstall').onclick=()=>{if(!installEvt)return;const ev=installEvt;ev.prompt();(ev.userChoice||Promise.resolve()).then(c=>{if(c&&c.outcome==='accepted'){installEvt=null;$('#bInstall').hidden=true}}).catch(()=>{})};
 if('serviceWorker' in navigator&&window.isSecureContext&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 
