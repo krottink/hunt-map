@@ -72,6 +72,7 @@ textarea{min-height:150px;font-size:15px}
 .vh{position:absolute;left:-12px;top:-12px;width:24px;height:24px;border-radius:50%;background:#fff;border:4px solid #000;box-shadow:0 1px 5px #000;touch-action:none;cursor:grab;pointer-events:auto}
 .vh::before{content:"";position:absolute;inset:-12px;border-radius:50%}
 .hoof{position:absolute;left:-12px;top:-12px;width:24px;height:24px;pointer-events:none;filter:drop-shadow(0 0 1.5px #000)}
+.hoof.ant{left:-16px;top:-16px;width:32px;height:32px}
 .pin.dst{left:-14px;top:-14px}.pin.dst b{width:28px;height:28px;background:#e8b878;border-color:#3a2413}.pin.dst b svg{width:18px;height:18px}
 .hoofic{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#e8b878;flex:none;vertical-align:middle}.hoofic svg{width:20px;height:20px}
 .cnt{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}.cnt span{flex:1;font-weight:600}.cnt b{min-width:2.2em;text-align:center;font:700 24px "Barlow Condensed",sans-serif}.cnt button{width:48px;font-size:22px;padding:0}
@@ -251,8 +252,8 @@ const pName=(q,k)=>q.name.trim()||PNAMES[PCOL.indexOf(q.color)]+' path';
 let tt;function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(tt);tt=setTimeout(()=>e.style.display='none',2200)}
 
 /* ---------- map engines (Google if key works, else Leaflet + Esri imagery) ---------- */
-function pinHTML(p){if(p.kind==='vtx')return'<div class="vtx"></div>';if(p.kind==='hoof')return`<div class="hoof" style="transform:rotate(${Math.round(+p.rot||0)}deg)">${HOOF}</div>`;
-  if(p.kind==='dstart')return`<div class="pin dst${p.on?' on':''}"><b>${HOOF}</b><span>${esc(p.label)}</span></div>`;if(p.kind==='vh')return`<div class="vh" style="border-color:${PCOL.includes(p.color)?p.color:'#000'}"></div>`;if(p.kind==='pstart')return`<div class="pin pst${p.on?' on':''}"><b style="background:${PCOL.includes(p.color)?p.color:PCOL[0]}">▶</b>${p.label?`<span class="${p.open?'o':''}">${esc(p.label)}</span>`:''}</div>`;
+function pinHTML(p){if(p.kind==='vtx')return'<div class="vtx"></div>';if(p.kind==='hoof')return`<div class="hoof" style="transform:rotate(${Math.round(+p.rot||0)}deg)">${p.antler?ANTLER:HOOF}</div>`.replace('class="hoof"',p.antler?'class="hoof ant"':'class="hoof"');
+  if(p.kind==='dstart')return`<div class="pin dst${p.on?' on':''}"><b>${p.antler?ANTLER:HOOF}</b><span>${esc(p.label)}</span></div>`;if(p.kind==='vh')return`<div class="vh" style="border-color:${PCOL.includes(p.color)?p.color:'#000'}"></div>`;if(p.kind==='pstart')return`<div class="pin pst${p.on?' on':''}"><b style="background:${PCOL.includes(p.color)?p.color:PCOL[0]}">▶</b>${p.label?`<span class="${p.open?'o':''}">${esc(p.label)}</span>`:''}</div>`;
   return p.kind==='me'?'<div class="medot"></div>':`<div class="pin${p.kind==='meet'?' meet':''}${p.on?' on':''}${p.drag?' drag':''}"><b>${esc(p.n)}</b>${p.label?`<span class="${p.open?'o':''}">${esc(p.label)}</span>`:''}</div>`}
 function loadScript(src){return new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=no;document.head.appendChild(s)})}
 function googleEngine(onTap,onPin,onLine,onDrag){
@@ -302,7 +303,7 @@ const GERR={RefererNotAllowedMapError:'This web address isn’t allowed by your 
   MissingKeyMapError:'No key reached Google. Paste it again in Hunt details.',
   ApiTargetBlockedMapError:'Your key’s API restrictions don’t include Maps JavaScript API. Edit the key and add it.',
   ExpiredKeyMapError:'This key has expired or was deleted. Make a new one in the Cloud console.'};
-let gerr='';const VER='Version 25';
+let gerr='';const VER='Version 26';
 function note(t){let n=$('#note');if(!n){n=document.createElement('div');n.id='note';n.style.cssText='position:fixed;z-index:1150;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 64px);max-width:520px;margin:auto;background:#fbfaf5;color:#16190f;border-left:7px solid #ff5a0a;border-radius:12px;padding:12px 14px;box-shadow:0 4px 18px #0008;font-size:15px';document.body.appendChild(n)}
   n.innerHTML=`<b>Google Maps didn’t work</b><div style="margin:4px 0 8px">${esc(t)}</div><div class="muted small" style="margin-bottom:8px">Showing the free Esri satellite map for now. ${esc(VER)}${gerr?' · Google’s code: '+esc(gerr):''} · page address: ${esc(location.protocol+'//'+location.host)}</div><button id="noteX">OK</button>`;
   $('#noteX').onclick=()=>n.remove()}
@@ -324,11 +325,13 @@ async function startMap(){const key=(GOOGLE_KEY||(()=>{try{return localStorage.g
   setTimeout(()=>{if(!done){done=true;useLeaflet('Google Maps didn’t load in time. Check your signal and reload.')}},9000);
   loadScript(`https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&callback=__gm&v=weekly&loading=async`).catch(()=>{if(!done){done=true;useLeaflet('Couldn’t reach Google Maps. Check your signal and reload.')}})}
 const allPts=()=>[...plan.stands,...(plan.meet?[plan.meet]:[]),...plan.paths.flatMap(q=>q.pts.map(([lat,lng])=>({lat,lng})))];
+const ANTLER='<svg viewBox="-10 -10 20 20" width="32" height="32" aria-hidden="true"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M-1.2 7C-4.2 4-5.8-1-4.6-8.8M-5.1-2.6-8.6-5.2M-5-6.2-8.2-9.4M-3.6 2.4-1.6-1.8M1.2 7C4.2 4 5.8-1 4.6-8.8M5.1-2.6 8.6-5.2M5-6.2 8.2-9.4M3.6 2.4 1.6-1.8" stroke="#f5e6cc" stroke-width="4.4"/><path d="M-1.2 7C-4.2 4-5.8-1-4.6-8.8M-5.1-2.6-8.6-5.2M-5-6.2-8.2-9.4M-3.6 2.4-1.6-1.8M1.2 7C4.2 4 5.8-1 4.6-8.8M5.1-2.6 8.6-5.2M5-6.2 8.2-9.4M3.6 2.4 1.6-1.8" stroke="#3a2413" stroke-width="2.5"/></g></svg>';
+const deerIcon=q=>q&&q.large>0?ANTLER:HOOF;
 const DEERC='#e8b878',HOOF='<svg viewBox="-10 -10 20 20" width="24" height="24" aria-hidden="true"><path d="M-1.4-9.2C-4.6-5.2-6.6-.6-6.2 3.4C-5.9 6.9-4 8.9-2.3 8.6C-.9 8.3-.5 6.6-.6 4.8L-.8-5.4Z M1.4-9.2C4.6-5.2 6.6-.6 6.2 3.4C5.9 6.9 4 8.9 2.3 8.6C.9 8.3.5 6.6.6 4.8L.8-5.4Z" fill="#3a2413" stroke="#f5e6cc" stroke-width="1.2" stroke-linejoin="round"/></svg>';
 function brg(a,b){const r=Math.PI/180,y=Math.sin((b.lng-a.lng)*r)*Math.cos(b.lat*r),x=Math.cos(a.lat*r)*Math.sin(b.lat*r)-Math.sin(a.lat*r)*Math.cos(b.lat*r)*Math.cos((b.lng-a.lng)*r);return(Math.atan2(y,x)/r+360)%360}
 /* hoof prints spaced along a deer path, each turned to face the direction of travel */
 function hoofs(q){const P=q.pts;if(P.length<2)return[];const seg=[];let tot=0;for(let j=1;j<P.length;j++){const a={lat:P[j-1][0],lng:P[j-1][1]},b={lat:P[j][0],lng:P[j][1]},d=dist(a,b);seg.push([a,b,d,tot]);tot+=d}
-  if(!tot)return[];const n=Math.max(1,Math.min(15,Math.round(tot/35))),step=tot/n,out=[];
+  if(!tot)return[];const n=Math.max(1,Math.min(8,Math.round(tot/70))),step=tot/n,out=[];
   for(let i=0;i<n;i++){const t=step*(i+.5),s=seg.find(x=>t<=x[3]+x[2])||seg[seg.length-1],f=s[2]?(t-s[3])/s[2]:0;out.push({lat:s[0].lat+(s[1].lat-s[0].lat)*f,lng:s[0].lng+(s[1].lng-s[0].lng)*f,rot:brg(s[0],s[1])})}return out}
 const plural=(n,one,many)=>n+' '+(n===1?one:many);
 function deerLabel(q){const a=[];if(q.does)a.push(plural(q.does,'doe','does'));if(q.small)a.push(plural(q.small,'small buck','small bucks'));if(q.large)a.push(plural(q.large,'large buck','large bucks'));return a.join(' · ')||'deer path'}
@@ -343,7 +346,7 @@ function drawPins(){if(!M)return;const mine=myName(),list=plan.stands.map((s,i)=
   plan.paths.forEach((q,k)=>{const s=pStart(q);if(s)list.push({id:'p'+k,kind:'pstart',lat:s.lat,lng:s.lng,color:q.color,label:q.hunter.trim()?q.hunter.trim():'open · '+pName(q,k),open:!q.hunter.trim(),on:k===psel});
     if(k===drawing)q.pts.forEach(([lat,lng])=>list.push({kind:'vtx',lat,lng}));
     if(k===psel&&sheet==='pedit'&&canDrag())q.pts.forEach(([lat,lng],j)=>list.push({id:'v'+k+'_'+j,kind:'vh',lat,lng,color:q.color,drag:true}))});
-  plan.deer.forEach((q,k)=>{hoofs(q).forEach(f=>list.push({kind:'hoof',...f}));if(q.pts.length)list.push({id:'D'+k,kind:'dstart',lat:q.pts[0][0],lng:q.pts[0][1],label:deerShort(q),on:k===dsel});
+  plan.deer.forEach((q,k)=>{const ant=q.large>0;hoofs(q).forEach(f=>list.push({kind:'hoof',...f,antler:ant}));if(q.pts.length)list.push({id:'D'+k,kind:'dstart',lat:q.pts[0][0],lng:q.pts[0][1],label:deerShort(q),on:k===dsel,antler:ant});
     if(k===ddraw)q.pts.forEach(([lat,lng])=>list.push({kind:'vtx',lat,lng}));
     if(k===dsel&&sheet==='dedit'&&canDrag())q.pts.forEach(([lat,lng],j)=>list.push({id:'x'+k+'_'+j,kind:'vh',lat,lng,color:DEERC,drag:true}))});
   if(me)list.push({kind:'me',lat:me.lat,lng:me.lng});
@@ -408,11 +411,11 @@ function openSheet(kind,i){const S=$('#sheet'),same=sheet===kind&&S.classList.co
     h+=`<h2 class="sec">Walker paths (${np})</h2>`+(np?plan.paths.map((q,k)=>`<div class="row" data-pgo="${k}"><span class="sw" style="background:${q.color}"></span><div class="t"><b>${esc(pName(q,k))}</b><span class="${q.hunter.trim()?'':'opn'}">${esc(q.hunter.trim()||'Open')}</span></div><span class="muted small">${fmtD(plen(q))}</span></div>`).join('')
       :`<p class="muted">${isRO()?'No walker paths in this plan.':'Tap <b>+ Path</b>, then tap along the route from start to finish.'}</p>`)}
   if(kind==='list'){const nd=plan.deer.length,t=deerTotals();
-    if(nd||!isRO())h+=`<h2 class="sec">Deer seen (${nd})</h2>`+(nd?`<p class="small" style="margin:0 0 4px"><b>Total:</b> ${esc(deerLabel({...t})==='deer path'?'none counted yet':deerLabel({...t}))}</p>`+plan.deer.map((q,k)=>`<div class="row" data-dgo="${k}"><span class="hoofic">${HOOF}</span><div class="t"><b>${esc(deerLabel(q))}</b>${q.note?`<span class="muted small">${esc(q.note)}</span>`:''}</div><span class="muted small">${fmtD(plen(q))}</span></div>`).join('')
+    if(nd||!isRO())h+=`<h2 class="sec">Deer seen (${nd})</h2>`+(nd?`<p class="small" style="margin:0 0 4px"><b>Total:</b> ${esc(deerLabel({...t})==='deer path'?'none counted yet':deerLabel({...t}))}</p>`+plan.deer.map((q,k)=>`<div class="row" data-dgo="${k}"><span class="hoofic">${deerIcon(q)}</span><div class="t"><b>${esc(deerLabel(q))}</b>${q.note?`<span class="muted small">${esc(q.note)}</span>`:''}</div><span class="muted small">${fmtD(plen(q))}</span></div>`).join('')
       :'<p class="muted">After the hunt, tap <b>+ Deer</b> and trace where deer went.</p>')}
   if(kind==='dedit'){const q=plan.deer[i];if(!q)return closeSheet();dsel=i;sel=psel=-1;drawPins();
     const st=(k,l)=>`<div class="cnt"><span>${l}</span><button data-dc="${k}" data-dv="-1" aria-label="Fewer ${l}">−</button><b id="dc_${k}">${q[k]}</b><button data-dc="${k}" data-dv="1" aria-label="More ${l}">+</button></div>`;
-    h=`<div class="sh"><h2><span class="hoofic">${HOOF}</span> Deer path</h2>${X}</div>`+(isRO()?
+    h=`<div class="sh"><h2><span class="hoofic" id="dIcon">${deerIcon(q)}</span> Deer path</h2>${X}</div>`+(isRO()?
       `<div class="mine" style="border-left-color:#3a2413"><h2>${esc(deerLabel(q))}</h2>${q.note?`<div>${esc(q.note)}</div>`:''}<div class="muted small">${fmtD(plen(q))}</div></div>`:
       `${st('does','Does')}${st('small','Small bucks')}${st('large','Large bucks')}
       <label for="dN">Note</label><input id="dN" value="${esc(q.note)}" placeholder="Crossed the creek at first light" maxlength="120">
@@ -491,7 +494,7 @@ $('#sheet').addEventListener('click',e=>{const b=e.target.closest('button,[data-
   if(d.rm){if(b.textContent!=='Delete?'){b.textContent='Delete?';return}delHunt(d.rm);return}
   if(d.open){if(d.open!==curId)openHunt(d.open);else openSheet('hunt');return}
   if(d.dgo!=null){const k=+d.dgo,q=plan.deer[k];if(q&&M&&q.pts.length)M.fit(q.pts.map(([lat,lng])=>({lat,lng})));dsel=k;openSheet('dedit',k);return}
-  if(d.dc&&['does','small','large'].includes(d.dc)){const q=plan.deer[dsel];if(!q||isRO())return;q[d.dc]=cnt(q[d.dc]+(+d.dv||0));save();const el=document.getElementById('dc_'+d.dc);if(el)el.textContent=q[d.dc];drawPins();return}
+  if(d.dc&&['does','small','large'].includes(d.dc)){const q=plan.deer[dsel];if(!q||isRO())return;q[d.dc]=cnt(q[d.dc]+(+d.dv||0));save();const el=document.getElementById('dc_'+d.dc);if(el)el.textContent=q[d.dc];const ic=document.getElementById('dIcon');if(ic)ic.innerHTML=deerIcon(q);drawPins();return}
   if('dext' in d){ddraw=dsel;setMode('deer');return}
   if('ddel' in d){if(b.textContent!=='Tap again to delete'){b.textContent='Tap again to delete';return}plan.deer.splice(dsel,1);dsel=-1;commit();openSheet('list');return}
   if(d.pgo!=null){const k=+d.pgo,q=plan.paths[k];if(q&&M)M.fit(q.pts.map(([lat,lng])=>({lat,lng})));psel=k;openSheet('pedit',k);return}
