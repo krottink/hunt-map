@@ -57,6 +57,11 @@ textarea{min-height:150px;font-size:15px}
 .pin span.o{color:#ffc29e}
 .pin.on b{outline:3px solid #fff;transform:scale(1.15)}
 .pin.meet b{border-radius:7px;background:#fff;font-size:14px}
+.pin.pst{left:-13px;top:-13px}.pin.pst b{width:26px;height:26px;font-size:12px;color:#000}
+.vtx{position:absolute;left:-6px;top:-6px;width:12px;height:12px;border-radius:50%;background:#fff;border:2px solid #000;pointer-events:none}
+.sw{display:inline-block;width:30px;height:10px;border-radius:5px;border:1.5px solid #0006;flex:none;vertical-align:middle}
+.cols{display:flex;flex-wrap:wrap;gap:10px}.cb{width:44px;height:44px;min-height:44px;border-radius:50%;padding:0;border:3px solid #fff;box-shadow:0 0 0 1.5px #0005}.cb.on{box-shadow:0 0 0 4px #16190f}
+.sec{font-size:22px;margin-top:16px}
 .medot{position:absolute;left:-10px;top:-10px;width:20px;height:20px;border-radius:50%;background:#2b8cff;border:3px solid #fff;box-shadow:0 0 0 6px #2b8cff44}
 #toast{position:fixed;z-index:1200;left:50%;top:40%;transform:translateX(-50%);background:#000d;color:#fff;padding:10px 16px;border-radius:10px;font-weight:600;display:none;text-align:center;max-width:90vw}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -64,7 +69,7 @@ textarea{min-height:150px;font-size:15px}
 <div id="mapwrap"><div id="map"></div></div>
 <div id="top"><h1 id="ttl" title="Hunt details">Hunt stand map</h1><button id="bHunts">Hunts</button><button id="bList">Stands</button><button id="bShare">Share</button></div>
 <div id="wind" hidden></div>
-<div id="bar"><button id="bMe" aria-label="Show my location">◎ Me</button><button class="go" id="bAdd">+ Stand</button><div id="mode" hidden><span id="modeT"></span><button id="bDone">Done</button></div></div>
+<div id="bar"><button id="bMe" aria-label="Show my location">◎ Me</button><button class="go" id="bAdd">+ Stand</button><button id="bPath">+ Path</button><div id="mode" hidden><span id="modeT"></span><button id="bUndo" hidden>Undo</button><button id="bDone">Done</button></div></div>
 <div id="sheet" role="dialog" aria-label="Details"></div>
 <div id="toast"></div>
 
@@ -73,18 +78,22 @@ textarea{min-height:150px;font-size:15px}
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const MAX=20,DIRS=['','N','NE','E','SE','S','SW','W','NW'];
-const blank=()=>({title:'Our hunt',date:'',wind:'',meet:null,roster:[],stands:[]});
-let plan=blank(),view=false,mode='idle',sel=-1,moving=-1,sheet='',M=null,me=null,watch=null,delArm=-1;
+const PCOL=['#ff3b30','#ffd60a','#30d5ff','#ff2dce','#7cff4f','#ffffff','#ff9500','#a78bff'],PNAMES=['Red','Yellow','Blue','Pink','Green','White','Orange','Purple'];
+const blank=()=>({title:'Our hunt',date:'',wind:'',meet:null,roster:[],stands:[],paths:[]});
+let plan=blank(),view=false,mode='idle',sel=-1,psel=-1,drawing=-1,moving=-1,sheet='',M=null,me=null,watch=null,delArm=-1;
 
 /* ---------- storage + share links ---------- */
 const r5=v=>Math.round(v*1e5)/1e5;
-function enc(p){const a=[p.title,p.date,p.wind,p.meet?[r5(p.meet.lat),r5(p.meet.lng)]:0,p.roster,p.stands.map(s=>[r5(s.lat),r5(s.lng),s.name,s.hunter,s.note])];
+function enc(p){const a=[p.title,p.date,p.wind,p.meet?[r5(p.meet.lat),r5(p.meet.lng)]:0,p.roster,p.stands.map(s=>[r5(s.lat),r5(s.lng),s.name,s.hunter,s.note]),p.paths.map(q=>[q.name,q.hunter,PCOL.indexOf(q.color),q.pts.flatMap(([a,b])=>[r5(a),r5(b)])])];
   return btoa(unescape(encodeURIComponent(JSON.stringify(a)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
 function dec(t){const a=JSON.parse(decodeURIComponent(escape(atob(t.replace(/-/g,'+').replace(/_/g,'/')))));
-  return norm({title:a[0],date:a[1],wind:a[2],meet:a[3]?{lat:a[3][0],lng:a[3][1]}:null,roster:a[4],stands:(a[5]||[]).map(s=>({lat:s[0],lng:s[1],name:s[2],hunter:s[3],note:s[4]}))})}
+  return norm({title:a[0],date:a[1],wind:a[2],meet:a[3]?{lat:a[3][0],lng:a[3][1]}:null,roster:a[4],stands:(a[5]||[]).map(s=>({lat:s[0],lng:s[1],name:s[2],hunter:s[3],note:s[4]})),
+    paths:(a[6]||[]).map(q=>{const f=q[3]||[],pts=[];for(let k=0;k+1<f.length;k+=2)pts.push([f[k],f[k+1]]);return{name:q[0],hunter:q[1],color:PCOL[q[2]]||PCOL[0],pts}})})}
 function norm(p){p=p||{};const n=v=>isFinite(+v)?+v:0;return{title:String(p.title||'Our hunt').slice(0,60),date:String(p.date||''),wind:DIRS.includes(p.wind)?p.wind:'',
   meet:p.meet&&isFinite(p.meet.lat)?{lat:+p.meet.lat,lng:+p.meet.lng}:null,roster:(Array.isArray(p.roster)?p.roster:[]).map(x=>String(x).trim()).filter(Boolean).slice(0,MAX),
-  stands:(Array.isArray(p.stands)?p.stands:[]).slice(0,MAX).map(s=>({lat:n(s.lat),lng:n(s.lng),name:String(s.name||''),hunter:String(s.hunter||''),note:String(s.note||'')}))}}
+  stands:(Array.isArray(p.stands)?p.stands:[]).slice(0,MAX).map(s=>({lat:n(s.lat),lng:n(s.lng),name:String(s.name||''),hunter:String(s.hunter||''),note:String(s.note||'')})),
+  paths:(Array.isArray(p.paths)?p.paths:[]).slice(0,MAX).map(q=>({name:String(q?.name||''),hunter:String(q?.hunter||''),color:PCOL.includes(q?.color)?q.color:PCOL[0],
+    pts:(Array.isArray(q?.pts)?q.pts:[]).filter(x=>Array.isArray(x)&&isFinite(x[0])&&isFinite(x[1])).slice(0,300).map(x=>[+x[0],+x[1]])}))}}
 /* saved hunts: a list of {id, updated, plan} kept on this device; the open hunt saves itself on every change */
 const rid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 let curId='';
@@ -121,13 +130,17 @@ const fmtD=m=>{const y=m*1.09361;return y<1760?Math.round(y/10)*10+' yd':(m/1609
 function compass(a,b){const r=Math.PI/180,y=Math.sin((b.lng-a.lng)*r)*Math.cos(b.lat*r),x=Math.cos(a.lat*r)*Math.sin(b.lat*r)-Math.sin(a.lat*r)*Math.cos(b.lat*r)*Math.cos((b.lng-a.lng)*r);return DIRS[1+Math.round(((Math.atan2(y,x)/r+360)%360)/45)%8]}
 const fromMeet=s=>plan.meet?`${fmtD(dist(plan.meet,s))} ${compass(plan.meet,s)} of meet`:'';
 function fmtDate(s){const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s);return m?new Date(+m[1],m[2]-1,+m[3]).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'}):''}
-function names(){const a=[...plan.roster];plan.stands.forEach(s=>{const h=s.hunter.trim();if(h&&!a.includes(h))a.push(h)});return a}
+function names(){const a=[...plan.roster];[...plan.stands,...plan.paths].forEach(s=>{const h=s.hunter.trim();if(h&&!a.includes(h))a.push(h)});return a}
+const plen=q=>q.pts.reduce((t,p,k)=>k?t+dist({lat:q.pts[k-1][0],lng:q.pts[k-1][1]},{lat:p[0],lng:p[1]}):0,0);
+const pStart=q=>q.pts.length?{lat:q.pts[0][0],lng:q.pts[0][1]}:null;
+const pName=(q,k)=>q.name.trim()||PNAMES[PCOL.indexOf(q.color)]+' path';
 let tt;function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(tt);tt=setTimeout(()=>e.style.display='none',2200)}
 
 /* ---------- map engines (Google if key works, else Leaflet + Esri imagery) ---------- */
-function pinHTML(p){return p.kind==='me'?'<div class="medot"></div>':`<div class="pin${p.kind==='meet'?' meet':''}${p.on?' on':''}"><b>${esc(p.n)}</b>${p.label?`<span class="${p.open?'o':''}">${esc(p.label)}</span>`:''}</div>`}
+function pinHTML(p){if(p.kind==='vtx')return'<div class="vtx"></div>';if(p.kind==='pstart')return`<div class="pin pst${p.on?' on':''}"><b style="background:${PCOL.includes(p.color)?p.color:PCOL[0]}">▶</b>${p.label?`<span>${esc(p.label)}</span>`:''}</div>`;
+  return p.kind==='me'?'<div class="medot"></div>':`<div class="pin${p.kind==='meet'?' meet':''}${p.on?' on':''}"><b>${esc(p.n)}</b>${p.label?`<span class="${p.open?'o':''}">${esc(p.label)}</span>`:''}</div>`}
 function loadScript(src){return new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=no;document.head.appendChild(s)})}
-function googleEngine(onTap,onPin){
+function googleEngine(onTap,onPin,onLine){
   class Pin extends google.maps.OverlayView{constructor(p){super();this.p=p;this.d=document.createElement('div');this.d.className='pw';this.d.innerHTML=pinHTML(p);
       google.maps.OverlayView.preventMapHitsAndGesturesFrom(this.d);this.d.addEventListener('click',e=>{e.stopPropagation();p.id!=null&&onPin(p.id)})}
     onAdd(){this.getPanes().overlayMouseTarget.appendChild(this.d)}
@@ -135,19 +148,27 @@ function googleEngine(onTap,onPin){
     onRemove(){this.d.remove()}}
   const map=new google.maps.Map($('#map'),{center:{lat:39.5,lng:-98.35},zoom:4,mapTypeId:'hybrid',tilt:0,gestureHandling:'greedy',streetViewControl:false,fullscreenControl:false,rotateControl:false,
     mapTypeControl:true,mapTypeControlOptions:{position:google.maps.ControlPosition.LEFT_BOTTOM},clickableIcons:false});
-  map.addListener('click',e=>onTap(e.latLng.lat(),e.latLng.lng()));let pins=[];
-  return{map,set(list){pins.forEach(p=>p.setMap(null));pins=list.map(p=>{const o=new Pin(p);o.setMap(map);return o})},
+  map.addListener('click',e=>onTap(e.latLng.lat(),e.latLng.lng()));let pins=[],lines=[];
+  return{map,lines(list){lines.forEach(l=>l.setMap(null));lines=[];list.forEach(p=>{const path=p.pts.map(([a,b])=>({lat:a,lng:b}));
+      lines.push(new google.maps.Polyline({path,map,strokeColor:'#000',strokeOpacity:.55,strokeWeight:p.on?11:8,clickable:false,zIndex:1}));
+      lines.push(new google.maps.Polyline({path,map,strokeColor:p.color,strokeOpacity:1,strokeWeight:p.on?6:4,clickable:false,zIndex:2,
+        icons:[{icon:{path:google.maps.SymbolPath.FORWARD_CLOSED_ARROW,scale:2.6,strokeColor:'#000',strokeWeight:1,fillColor:p.color,fillOpacity:1},offset:'60px',repeat:'110px'}]}));
+      if(p.click){const hit=new google.maps.Polyline({path,map,strokeColor:'#000',strokeOpacity:.01,strokeWeight:22,clickable:true,zIndex:3});hit.addListener('click',()=>onLine(p.id));lines.push(hit)}})},
+    set(list){pins.forEach(p=>p.setMap(null));pins=list.map(p=>{const o=new Pin(p);o.setMap(map);return o})},
     fit(pts){if(!pts.length)return;if(pts.length===1){map.setCenter(pts[0]);map.setZoom(17);return}const b=new google.maps.LatLngBounds();pts.forEach(p=>b.extend(p));map.fitBounds(b,70)},
     bounds(){const b=map.getBounds();if(!b)return null;const n=b.getNorthEast(),s=b.getSouthWest();return{n:n.lat(),e:n.lng(),s:s.lat(),w:s.lng()}},
     go(p,z){map.panTo(p);if(z)map.setZoom(Math.max(map.getZoom(),z))}}}
-function leafletEngine(onTap,onPin){
+function leafletEngine(onTap,onPin,onLine){
   const map=L.map('map',{zoomControl:false,attributionControl:true}).setView([39.5,-98.35],4);
   L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:18,attribution:'Imagery © Esri, Maxar, Earthstar Geographics'}).addTo(map);
   L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:18}).addTo(map);
   L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:18,opacity:.7}).addTo(map);
   L.control.zoom({position:'bottomleft'}).addTo(map);
-  map.on('click',e=>onTap(e.latlng.lat,e.latlng.lng));let layer=L.layerGroup().addTo(map);
-  return{set(list){layer.clearLayers();list.forEach(p=>{const m=L.marker([p.lat,p.lng],{icon:L.divIcon({className:'pw',html:pinHTML(p),iconSize:[0,0]}),keyboard:false,interactive:p.id!=null});
+  map.on('click',e=>onTap(e.latlng.lat,e.latlng.lng));const lg=L.layerGroup().addTo(map);let layer=L.layerGroup().addTo(map);
+  return{lines(list){lg.clearLayers();list.forEach(p=>{lg.addLayer(L.polyline(p.pts,{color:'#000',opacity:.55,weight:p.on?11:8,interactive:false}));
+      lg.addLayer(L.polyline(p.pts,{color:p.color,opacity:1,weight:p.on?6:4,interactive:false}));
+      if(p.click){const hit=L.polyline(p.pts,{color:'#000',opacity:.01,weight:24,bubblingMouseEvents:false});hit.on('click',e=>{L.DomEvent.stop(e);onLine(p.id)});lg.addLayer(hit)}})},
+    set(list){layer.clearLayers();list.forEach(p=>{const m=L.marker([p.lat,p.lng],{icon:L.divIcon({className:'pw',html:pinHTML(p),iconSize:[0,0]}),keyboard:false,interactive:p.id!=null});
       if(p.id!=null)m.on('click',()=>onPin(p.id));layer.addLayer(m)})},
     fit(pts){if(!pts.length)return;if(pts.length===1){map.setView(pts[0],17);return}map.fitBounds(L.latLngBounds(pts.map(p=>[p.lat,p.lng])),{padding:[60,60],maxZoom:18})},
     bounds(){const b=map.getBounds();return{n:b.getNorth(),e:b.getEast(),s:b.getSouth(),w:b.getWest()}},
@@ -159,7 +180,7 @@ const GERR={RefererNotAllowedMapError:'This web address isn’t allowed by your 
   MissingKeyMapError:'No key reached Google. Paste it again in Hunt details.',
   ApiTargetBlockedMapError:'Your key’s API restrictions don’t include Maps JavaScript API. Edit the key and add it.',
   ExpiredKeyMapError:'This key has expired or was deleted. Make a new one in the Cloud console.'};
-let gerr='';const VER='Version 8';
+let gerr='';const VER='Version 9';
 function note(t){let n=$('#note');if(!n){n=document.createElement('div');n.id='note';n.style.cssText='position:fixed;z-index:1150;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 64px);max-width:520px;margin:auto;background:#fbfaf5;color:#16190f;border-left:7px solid #ff5a0a;border-radius:12px;padding:12px 14px;box-shadow:0 4px 18px #0008;font-size:15px';document.body.appendChild(n)}
   n.innerHTML=`<b>Google Maps didn’t work</b><div style="margin:4px 0 8px">${esc(t)}</div><div class="muted small" style="margin-bottom:8px">Showing the free Esri satellite map for now. ${esc(VER)}${gerr?' · Google’s code: '+esc(gerr):''} · page address: ${esc(location.protocol+'//'+location.host)}</div><button id="noteX">OK</button>`;
   $('#noteX').onclick=()=>n.remove()}
@@ -168,50 +189,68 @@ async function startMap(){const key=(GOOGLE_KEY||(()=>{try{return localStorage.g
   const useLeaflet=async(msg)=>{if(fell)return;fell=true;M=null;const old=$('#map'),fresh=document.createElement('div');fresh.id='map';old.replaceWith(fresh);
     const c=document.createElement('link');c.rel='stylesheet';c.href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';document.head.appendChild(c);
     try{await loadScript('https://unpkg.com/leaflet@1.9.4/dist/leaflet.js')}catch(e){toast('Map failed to load — check your signal.');return}
-    M=leafletEngine(tap,pinTap);M.kind='l';drawPins();M.fit(allPts());if(msg)note(msg)};
+    M=leafletEngine(tap,pinTap,pathTap);M.kind='l';drawPins();M.fit(allPts());if(msg)note(msg)};
   if(!key)return useLeaflet();
   if(!navigator.onLine)return useLeaflet();
   const ce=console.error.bind(console);console.error=(...a)=>{const m=String(a[0]||'').match(/(\w+MapError)/);if(m&&!gerr)gerr=m[1];ce(...a)};
   const fail=()=>setTimeout(()=>useLeaflet(GERR[gerr]||'Google refused the key. A brand-new key can take up to 5 minutes to start working — wait a few minutes and reload. If it still fails, check that the Maps JavaScript API is enabled and billing is set up.'),300);
   let done=false;window.gm_authFailure=()=>{done=true;fail()};
   toast('Loading Google Maps…');
-  window.__gm=()=>{if(done)return;done=true;try{M=googleEngine(tap,pinTap);M.kind='g';drawPins();M.fit(allPts());
+  window.__gm=()=>{if(done)return;done=true;try{M=googleEngine(tap,pinTap,pathTap);M.kind='g';drawPins();M.fit(allPts());
       const wd=setTimeout(()=>{if(!fell)useLeaflet(GERR[gerr]||'Google Maps started but never drew the map. This usually means billing isn’t set up, the Maps JavaScript API isn’t enabled, or the key is restricted to a different web address.')},12000);
       google.maps.event.addListenerOnce(M.map,'tilesloaded',()=>clearTimeout(wd))}catch(e){fail()}};
   setTimeout(()=>{if(!done){done=true;useLeaflet('Google Maps didn’t load in time. Check your signal and reload.')}},9000);
   loadScript(`https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&callback=__gm&v=weekly&loading=async`).catch(()=>{if(!done){done=true;useLeaflet('Couldn’t reach Google Maps. Check your signal and reload.')}})}
-const allPts=()=>[...plan.stands,...(plan.meet?[plan.meet]:[])];
+const allPts=()=>[...plan.stands,...(plan.meet?[plan.meet]:[]),...plan.paths.flatMap(q=>q.pts.map(([lat,lng])=>({lat,lng})))];
 function drawPins(){if(!M)return;const mine=myName(),list=plan.stands.map((s,i)=>({id:i,lat:s.lat,lng:s.lng,n:i+1,label:s.hunter.trim()||'open',open:!s.hunter.trim(),on:i===sel||(mine&&s.hunter.trim()===mine)}));
-  if(plan.meet)list.push({id:'meet',kind:'meet',lat:plan.meet.lat,lng:plan.meet.lng,n:'M',label:'Meet'});if(me)list.push({kind:'me',lat:me.lat,lng:me.lng});M.set(list)}
+  if(plan.meet)list.push({id:'meet',kind:'meet',lat:plan.meet.lat,lng:plan.meet.lng,n:'M',label:'Meet'});
+  plan.paths.forEach((q,k)=>{const s=pStart(q);if(s)list.push({id:'p'+k,kind:'pstart',lat:s.lat,lng:s.lng,color:q.color,label:q.hunter.trim()||pName(q,k),on:k===psel});
+    if(k===drawing)q.pts.forEach(([lat,lng])=>list.push({kind:'vtx',lat,lng}))});
+  if(me)list.push({kind:'me',lat:me.lat,lng:me.lng});
+  M.lines(plan.paths.map((q,k)=>({id:k,pts:q.pts,color:q.color,on:k===psel||k===drawing||(mine&&q.hunter.trim()===mine),click:mode==='idle'})).filter(x=>x.pts.length>1));M.set(list)}
 
 /* ---------- interactions ---------- */
 function tap(lat,lng){
   if(moving>=0){plan.stands[moving].lat=lat;plan.stands[moving].lng=lng;const i=moving;moving=-1;setMode('idle');commit();openEdit(i);toast('Stand moved');return}
+  if(mode==='path'&&plan.paths[drawing]){const q=plan.paths[drawing];if(q.pts.length>=300)return toast('That path is at its limit — tap Done');q.pts.push([lat,lng]);save();drawPins();setMode('path');return}
   if(mode==='meet'){plan.meet={lat,lng};setMode('idle');commit();openSheet('hunt');return}
   if(mode==='add'){if(plan.stands.length>=MAX){toast('20 stands is the limit');setMode('idle');return}
     plan.stands.push({lat,lng,name:'',hunter:'',note:''});sel=plan.stands.length-1;commit();setMode('add');return}
   if(sheet)closeSheet()}
-function pinTap(id){if(id==='meet'){view?toast('Meeting spot'):openSheet('hunt');return}sel=id;drawPins();view?openSheet('mine',id):openEdit(id)}
-function setMode(m){mode=m;const on=m!=='idle';$('#mode').hidden=!on;$('#bAdd').hidden=on||view;
-  $('#modeT').textContent=moving>=0?`Tap the new spot for #${moving+1}`:m==='meet'?'Tap the meeting spot':`Tap to place stand #${plan.stands.length+1}`;if(on)closeSheet()}
+function pathTap(k){if(mode!=='idle')return;psel=k;sel=-1;drawPins();openSheet('pedit',k)}
+function pinTap(id){if(typeof id==='string'&&id[0]==='p'){if(mode==='idle')pathTap(+id.slice(1));return}if(id==='meet'){view?toast('Meeting spot'):openSheet('hunt');return}sel=id;drawPins();view?openSheet('mine',id):openEdit(id)}
+function setMode(m){mode=m;const on=m!=='idle';$('#mode').hidden=!on;$('#bAdd').hidden=$('#bPath').hidden=on||view;$('#bUndo').hidden=m!=='path';
+  const q=plan.paths[drawing];
+  $('#modeT').textContent=moving>=0?`Tap the new spot for #${moving+1}`:m==='meet'?'Tap the meeting spot':m==='path'?(q&&q.pts.length?`Path: ${q.pts.length} point${q.pts.length>1?'s':''} · ${fmtD(plen(q))}`:'Tap where the walk starts'):`Tap to place stand #${plan.stands.length+1}`;
+  if(on&&sheet)closeSheet();drawPins()}
 function commit(){save();drawPins();head();if(sheet==='list')openSheet('list');if(sheet==='share')openSheet('share')}
 function head(){$('#ttl').textContent=plan.title+(plan.date?' · '+fmtDate(plan.date):'');document.title=plan.title;
   const w=$('#wind');w.hidden=!plan.wind;if(plan.wind)w.innerHTML=`<svg width="20" height="20" viewBox="-10 -10 20 20" style="transform:rotate(${(DIRS.indexOf(plan.wind)-1)*45+180}deg)"><path d="M0-8V7M-4 3L0 8 4 3" stroke="#9fd0ff" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg>Wind ${plan.wind}`;
-  $('#bAdd').hidden=view||mode!=='idle'}
+  $('#bAdd').hidden=$('#bPath').hidden=view||mode!=='idle'}
 const myName=()=>{try{return localStorage.getItem('hunt-me')||''}catch(e){return''}};
 
 /* ---------- sheets ---------- */
-function closeSheet(){$('#sheet').classList.remove('open');sheet='';if(sel>=0){sel=-1;drawPins()}}
+function closeSheet(){$('#sheet').classList.remove('open');sheet='';if(sel>=0||psel>=0){sel=-1;psel=-1;drawPins()}}
 function openEdit(i){openSheet('edit',i)}
 function openSheet(kind,i){sheet=kind;delArm=-1;const S=$('#sheet');let h='';
   const X='<button data-x aria-label="Close">✕</button>';
   if(kind==='list'){const n=plan.stands.length;
     h=`<div class="sh"><h2>Stands (${n}/${MAX})</h2>${X}</div>`+(n?plan.stands.map((s,i)=>`<div class="row" data-go="${i}"><span class="num">${i+1}</span><div class="t"><b>${esc(sName(s,i))}</b><span class="${s.hunter.trim()?'':'open'}">${esc(s.hunter.trim()||'Open')}</span></div><span class="muted small">${esc(fromMeet(s))}</span></div>`).join('')
       :`<p class="muted">${view?'No stands in this plan.':'Tap <b>+ Stand</b>, then tap the map where each stand is.'}</p>`);
-    if(!view){const ns=plan.stands.map(s=>s.hunter.trim()).filter(Boolean),w=[],dup=[...new Set(ns.filter((x,j)=>ns.indexOf(x)!==j))],un=plan.roster.filter(x=>!ns.includes(x));
-      if(dup.length)w.push('On two stands: '+dup.join(', '));if(un.length)w.push('No stand yet: '+un.join(', '));
+    if(!view){const ns=plan.stands.map(s=>s.hunter.trim()).filter(Boolean),w=[],dup=[...new Set(ns.filter((x,j)=>ns.indexOf(x)!==j))],un=plan.roster.filter(x=>!ns.includes(x)&&!plan.paths.some(q=>q.hunter.trim()===x));
+      if(dup.length)w.push('On two stands: '+dup.join(', '));if(un.length)w.push('No stand or path yet: '+un.join(', '));
       h+=w.map(x=>`<div class="warn">${esc(x)}</div>`).join('')+`<div class="acts"><button data-hunt>Hunt details &amp; hunters</button></div>`}
     else h+=`<div class="acts"><button data-mineopen>Find my stand</button></div>`}
+  if(kind==='list'){const np=plan.paths.length;
+    h+=`<h2 class="sec">Walker paths (${np})</h2>`+(np?plan.paths.map((q,k)=>`<div class="row" data-pgo="${k}"><span class="sw" style="background:${q.color}"></span><div class="t"><b>${esc(pName(q,k))}</b><span class="${q.hunter.trim()?'':'open'}">${esc(q.hunter.trim()||'Open')}</span></div><span class="muted small">${fmtD(plen(q))}</span></div>`).join('')
+      :`<p class="muted">${view?'No walker paths in this plan.':'Tap <b>+ Path</b>, then tap along the route from start to finish.'}</p>`)}
+  if(kind==='pedit'){const q=plan.paths[i];if(!q)return closeSheet();psel=i;sel=-1;drawPins();const s=pStart(q),ci=PCOL.indexOf(q.color);
+    h=`<div class="sh"><h2><span class="sw" style="background:${q.color};width:22px;height:22px;border-radius:50%"></span> ${view?esc(pName(q,i)):'Walker path'}</h2>${X}</div>`+(view?
+      `<div class="mine"><div class="muted small">${esc(PNAMES[ci])} path</div><h2>${esc(q.hunter.trim()||'Open')}</h2><div class="muted small">${fmtD(plen(q))}${s&&plan.meet?' · starts '+esc(fromMeet(s)):''}</div></div>`:
+      `<div class="two"><div><label for="pN">Name</label><input id="pN" value="${esc(q.name)}" placeholder="Creek push" maxlength="40"></div><div><label for="pH">Walker</label><input id="pH" list="roster" value="${esc(q.hunter)}" placeholder="Open"><datalist id="roster">${names().map(x=>`<option value="${esc(x)}">`).join('')}</datalist></div></div>
+      <label>Color</label><div class="cols">${PCOL.map((c,k)=>`<button class="cb${c===q.color?' on':''}" data-col="${k}" style="background:${c}" aria-label="${PNAMES[k]}" title="${PNAMES[k]}"></button>`).join('')}</div>
+      <p class="muted small">${q.pts.length} points · ${fmtD(plen(q))}${s&&plan.meet?' · starts '+esc(fromMeet(s)):''}</p>`)+
+    `<div class="acts">${s?`<a class="btn go" href="${navURL(s)}" target="_blank" rel="noopener">Directions to start</a>`:''}${view?'':'<button data-pext>Add points</button><button data-pdel>Delete</button>'}<button data-list>All stands &amp; paths</button></div>`}
   if(kind==='edit'){const s=plan.stands[i];sel=i;drawPins();
     h=`<div class="sh"><h2><span class="num" style="display:inline-grid;vertical-align:middle">${i+1}</span> Stand</h2>${X}</div>
     <label for="eN">Name</label><input id="eN" value="${esc(s.name)}" placeholder="Creek ladder" maxlength="40">
@@ -243,16 +282,24 @@ function openSheet(kind,i){sheet=kind;delArm=-1;const S=$('#sheet');let h='';
   if(kind==='mine'){const ns=names(),my=myName(),j=plan.stands.findIndex(s=>my&&s.hunter.trim()===my),k=i!=null&&i>=0?i:j,s=plan.stands[k];
     h=`<div class="sh"><h2>Find my stand</h2>${X}</div><select id="mS"><option value="">Choose your name…</option>${ns.map(n=>`<option${n===my?' selected':''}>${esc(n)}</option>`).join('')}</select>`+
     (s?`<div class="mine"><div class="muted small">${s.hunter.trim()?esc(s.hunter.trim())+(k===j?', you’re on':' is on'):'Open stand'}</div><h2>#${k+1} ${esc(sName(s,k))}</h2>${s.note?`<div>${esc(s.note)}</div>`:''}<div class="muted small">${esc(fromMeet(s))}</div></div>
-      <div class="acts"><a class="btn go" href="${navURL(s)}" target="_blank" rel="noopener">Directions</a><button data-go="${k}">Show on map</button></div>`:my?'<p class="muted">No stand assigned to you yet.</p>':'')+
+      <div class="acts"><a class="btn go" href="${navURL(s)}" target="_blank" rel="noopener">Directions</a><button data-go="${k}">Show on map</button></div>`:my&&!plan.paths.some(q=>q.hunter.trim()===my)?'<p class="muted">No stand assigned to you yet.</p>':'')+
+    plan.paths.map((q,pk)=>[q,pk]).filter(([q])=>my&&q.hunter.trim()===my).map(([q,pk])=>{const st=pStart(q);return`<div class="mine" style="border-left-color:${q.color}"><div class="muted small">${esc(my)}, you’re walking</div><h2>${esc(pName(q,pk))}</h2><div class="muted small">${fmtD(plen(q))}${st&&plan.meet?' · starts '+esc(fromMeet(st)):''}</div></div>
+      <div class="acts">${st?`<a class="btn go" href="${navURL(st)}" target="_blank" rel="noopener">Directions to start</a>`:''}<button data-pgo="${pk}">Show path</button></div>`}).join('')+
     `<div class="acts"><button data-list>All stands</button><button data-copyplan>Edit my own copy</button></div>`}
   S.innerHTML=h;S.classList.add('open');S.scrollTop=0}
 function groupText(){const o=[plan.title+(plan.date?' — '+fmtDate(plan.date):'')];if(plan.meet)o.push('Meet: '+pinURL(plan.meet));if(plan.wind)o.push('Wind from '+plan.wind);o.push('');
-  plan.stands.forEach((s,i)=>o.push(`#${i+1} ${sName(s,i)} — ${s.hunter.trim()||'OPEN'}${s.note?' ('+s.note+')':''}\n${navURL(s)}`));return o.join('\n')}
+  plan.stands.forEach((s,i)=>o.push(`#${i+1} ${sName(s,i)} — ${s.hunter.trim()||'OPEN'}${s.note?' ('+s.note+')':''}\n${navURL(s)}`));
+  if(plan.paths.length){o.push('','Walkers:');plan.paths.forEach((q,k)=>{const s=pStart(q);o.push(`${PNAMES[PCOL.indexOf(q.color)]} path${q.name.trim()?' "'+q.name.trim()+'"':''} — ${q.hunter.trim()||'OPEN'} (${fmtD(plen(q))})${s?'\nStart: '+navURL(s):''}`)})}
+  return o.join('\n')}
 async function copy(id,b){const t=$('#'+id),old=b.textContent;try{await navigator.clipboard.writeText(t.value)}catch(e){t.focus();t.select();try{document.execCommand('copy')}catch(x){}}b.textContent='Copied';setTimeout(()=>b.textContent=old,1600)}
 
-$('#sheet').addEventListener('click',e=>{const b=e.target.closest('button,[data-go],[data-open]');if(!b)return;const d=b.dataset;
+$('#sheet').addEventListener('click',e=>{const b=e.target.closest('button,[data-go],[data-open],[data-pgo]');if(!b)return;const d=b.dataset;
   if(d.rm){if(b.textContent!=='Delete?'){b.textContent='Delete?';return}delHunt(d.rm);return}
   if(d.open){if(d.open!==curId)openHunt(d.open);else openSheet('hunt');return}
+  if(d.pgo!=null){const k=+d.pgo,q=plan.paths[k];if(q&&M)M.fit(q.pts.map(([lat,lng])=>({lat,lng})));psel=k;openSheet('pedit',k);return}
+  if(d.col!=null){const q=plan.paths[psel];if(q){q.color=PCOL[+d.col];save();openSheet('pedit',psel)}return}
+  if('pext' in d){drawing=psel;setMode('path');return}
+  if('pdel' in d){if(b.textContent!=='Tap again to delete'){b.textContent='Tap again to delete';return}plan.paths.splice(psel,1);psel=-1;commit();openSheet('list');return}
   if('off' in d)return saveOffline();if('install' in d){installEvt&&installEvt.prompt();installEvt=null;return}
   if('offclr' in d){if(b.textContent!=='Tap again to clear'){b.textContent='Tap again to clear';return}('caches' in window?caches.delete('hsm-tiles'):Promise.resolve()).then(()=>{try{localStorage.removeItem('hunt-off')}catch(e){}toast('Saved map cleared');openSheet('hunt')});return}
   if('new' in d)return newHunt(false);if('dup' in d)return newHunt(true);if('backup' in d)return backup();if('hunts' in d)return openSheet('hunts');
@@ -266,6 +313,7 @@ $('#sheet').addEventListener('click',e=>{const b=e.target.closest('button,[data-
   else if('copyplan' in d){view=false;setCur(rid());history.replaceState(null,'',location.pathname);save();$('#bShare').textContent='Share';head();closeSheet();toast('Saved to your hunts — you can edit it now')}});
 $('#sheet').addEventListener('change',e=>{if(e.target.id==='rf'&&e.target.files[0])restore(e.target.files[0])});
 $('#sheet').addEventListener('input',e=>{const t=e.target,s=plan.stands[sel];
+  const q=plan.paths[psel];if(t.id==='pN'&&q)q.name=t.value;else if(t.id==='pH'&&q)q.hunter=t.value;else
   if(t.id==='eN'&&s)s.name=t.value;else if(t.id==='eH'&&s)s.hunter=t.value;else if(t.id==='eO'&&s)s.note=t.value;
   else if(t.id==='hT')plan.title=t.value.slice(0,60)||'Our hunt';else if(t.id==='hD')plan.date=t.value;else if(t.id==='hW')plan.wind=t.value;
   else if(t.id==='hR')plan.roster=t.value.split('\n').map(x=>x.trim()).filter(Boolean).slice(0,MAX);
@@ -275,7 +323,13 @@ $('#sheet').addEventListener('input',e=>{const t=e.target,s=plan.stands[sel];
 $('#sheet').addEventListener('change',e=>{if(e.target.id==='hK')toast('Reload the page to switch to Google Maps')});
 $('#bList').onclick=()=>openSheet('list');$('#bHunts').onclick=()=>view?toast('Tap “Edit my own copy” to save this hunt'):openSheet('hunts');$('#bShare').onclick=()=>view?openSheet('mine'):openSheet('share');$('#ttl').onclick=()=>view?openSheet('list'):openSheet('hunt');
 $('#bAdd').onclick=()=>{if(plan.stands.length>=MAX)return toast('20 stands is the limit');setMode('add')};
-$('#bDone').onclick=()=>{moving=-1;setMode('idle');head();if(plan.stands.length)openSheet('list')};
+$('#bPath').onclick=()=>{if(plan.paths.length>=MAX)return toast('20 paths is the limit');const used=plan.paths.map(q=>q.color);
+  plan.paths.push({name:'',hunter:'',color:PCOL.find(c=>!used.includes(c))||PCOL[plan.paths.length%PCOL.length],pts:[]});drawing=plan.paths.length-1;psel=-1;setMode('path')};
+$('#bUndo').onclick=()=>{const q=plan.paths[drawing];if(q&&q.pts.length){q.pts.pop();save();setMode('path')}};
+$('#bDone').onclick=()=>{if(mode==='path'){const k=drawing;drawing=-1;const q=plan.paths[k];
+    if(!q||q.pts.length<2){if(q&&!q.pts.length||q&&q.pts.length<2)plan.paths.splice(k,1);setMode('idle');commit();toast('A path needs at least 2 points');return}
+    setMode('idle');commit();openSheet('pedit',k);return}
+  moving=-1;setMode('idle');head();if(plan.stands.length)openSheet('list')};
 $('#bMe').onclick=()=>{if(!navigator.geolocation)return toast('Location isn’t available here');if(me&&M){M.go(me,16);return}
   toast('Finding you…');watch=navigator.geolocation.watchPosition(p=>{const f=!me;me={lat:p.coords.latitude,lng:p.coords.longitude};drawPins();if(f&&M)M.go(me,16)},()=>toast('Couldn’t get your location'),{enableHighAccuracy:true})};
 
