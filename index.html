@@ -45,6 +45,7 @@ label{display:block;font-size:14px;font-weight:600;color:var(--mute);margin:10px
 #sheet.open.min{transform:translateY(calc(100% - 66px - env(safe-area-inset-bottom)));overflow:hidden}
 #sheet.min .sh{cursor:pointer}
 .sh .end{display:flex;gap:6px;flex:none}
+.ck{display:flex;gap:12px;align-items:center;color:var(--ink);font-size:16px;font-weight:500;margin:4px 0;min-height:44px;cursor:pointer}.ck input{width:24px;height:24px;min-height:24px;flex:none;accent-color:#ff5a0a}.ck input:disabled+span{opacity:.5}
 @media(min-width:760px){#sheet{left:auto;right:12px;bottom:12px;top:auto;width:400px;border-radius:18px;max-height:75vh}}
 .sh{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px}
 .sh h2{font-size:28px}
@@ -125,9 +126,10 @@ function load(){const lv=location.hash.match(/^#h=([0-9a-f]{20,})/);
   if(e){setCur(e.id);plan=norm(e.plan)}else{setCur(rid());plan=blank()}}
 function refresh(fit){sel=-1;moving=-1;if(mode!=='idle')setMode('idle');head();drawPins();if(fit&&M&&allPts().length)M.fit(allPts())}
 function openHunt(id){save();const e=getList().find(x=>x.id===id);if(!e)return;setCur(id);plan=norm(e.plan);refresh(true);toast('Opened '+plan.title);openSheet('hunts')}
-function newHunt(copy){const src=curMeta();save();const p=copy?norm(JSON.parse(JSON.stringify(plan))):blank();if(copy){p.title=(plan.title+' (copy)').slice(0,60);p.date=''}
+function newHunt(copy,o){o={hunters:true,stands:true,paths:true,people:true,...(o||{})};const src=curMeta();save();const p=copy?norm(JSON.parse(JSON.stringify(plan))):blank();
+  if(copy){p.title=(o.title||plan.title+' (copy)').slice(0,60);p.date='';if(!o.stands)p.stands=[];if(!o.paths)p.paths=[];if(!o.hunters){p.roster=[];p.stands.forEach(s=>s.hunter='');p.paths.forEach(q=>q.hunter='')}}
   setCur(rid());plan=p;save();refresh(false);openSheet('hunt');toast(copy?'Copied — set the new date':'New hunt started');
-  if(copy){const me=myEmail(),ed=[...(src.editors||[])],vw=[...(src.viewers||[])];
+  if(copy&&o.people){const me=myEmail(),ed=[...(src.editors||[])],vw=[...(src.viewers||[])];
     if(src.role&&src.role!=='owner'&&src.ownerEmail&&!ed.includes(src.ownerEmail))ed.push(src.ownerEmail);
     const E=ed.filter(x=>x&&x!==me),V=vw.filter(x=>x&&x!==me&&!E.includes(x));
     if(E.length||V.length){if(fbUser)setPeople(E,V).then(()=>{toast(`Copied — shared with the same ${E.length+V.length===1?'person':(E.length+V.length)+' people'}. Set the new date.`);if(sheet==='hunt')openSheet('hunt')}).catch(e=>toast(fbErr(e)));
@@ -289,7 +291,7 @@ const GERR={RefererNotAllowedMapError:'This web address isn’t allowed by your 
   MissingKeyMapError:'No key reached Google. Paste it again in Hunt details.',
   ApiTargetBlockedMapError:'Your key’s API restrictions don’t include Maps JavaScript API. Edit the key and add it.',
   ExpiredKeyMapError:'This key has expired or was deleted. Make a new one in the Cloud console.'};
-let gerr='';const VER='Version 22';
+let gerr='';const VER='Version 23';
 function note(t){let n=$('#note');if(!n){n=document.createElement('div');n.id='note';n.style.cssText='position:fixed;z-index:1150;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 64px);max-width:520px;margin:auto;background:#fbfaf5;color:#16190f;border-left:7px solid #ff5a0a;border-radius:12px;padding:12px 14px;box-shadow:0 4px 18px #0008;font-size:15px';document.body.appendChild(n)}
   n.innerHTML=`<b>Google Maps didn’t work</b><div style="margin:4px 0 8px">${esc(t)}</div><div class="muted small" style="margin-bottom:8px">Showing the free Esri satellite map for now. ${esc(VER)}${gerr?' · Google’s code: '+esc(gerr):''} · page address: ${esc(location.protocol+'//'+location.host)}</div><button id="noteX">OK</button>`;
   $('#noteX').onclick=()=>n.remove()}
@@ -396,7 +398,7 @@ function openSheet(kind,i){const S=$('#sheet'),same=sheet===kind&&S.classList.co
     <label>Meeting spot / parking</label><div class="acts" style="margin-top:0"><button data-meet>${plan.meet?'Move meeting spot':'Set meeting spot'}</button>${plan.meet?'<button data-nomeet>Remove</button>':''}</div>
     <label for="hR">Hunters — one per line (up to 20)</label><textarea id="hR" rows="6" placeholder="Mike R.&#10;Dale&#10;Tommy">${esc(plan.roster.join('\n'))}</textarea>
     ${GOOGLE_KEY?'':`<label for="hK">Google Maps API key (optional)</label><input id="hK" value="${esc((()=>{try{return localStorage.getItem('hunt-gkey')||''}catch(e){return''}})())}" placeholder="Leave blank for free Esri satellite">`}
-    <div class="acts"><button data-list>Stands</button><button data-hunts>Saved hunts</button><button data-wipe>Clear all stands &amp; paths</button></div>
+    <div class="acts"><button data-wipe>Clear all stands &amp; paths</button></div>
     <label>Offline map</label><p class="muted small" id="offS" style="margin:0 0 6px">${esc(offInfo())}</p>
     <div class="acts" style="margin-top:0"><button class="go" data-off>Save map for offline</button><button data-offclr>Clear saved map</button></div>
     <label>People</label>${peopleHTML()}
@@ -414,6 +416,15 @@ function openSheet(kind,i){const S=$('#sheet'),same=sheet===kind&&S.classList.co
     <div class="acts"><button data-backup>Download backup</button><label class="btn" style="margin:0;color:var(--ink);font-size:16px">Restore backup<input type="file" id="rf" accept=".json,application/json" hidden></label></div>
     <label>Cloud sync</label><p class="muted small" id="cloudS" style="margin:0 0 6px">${esc(cloudStatus())}</p>
     <div class="acts" style="margin-top:0">${fbOn()?(fbUser?'<button data-signout>Sign out</button>':'<button class="go" data-signin>Sign in with Google</button>'):''}</div>`}
+  if(kind==='copy'){const m=curMeta(),ed=[...(m.editors||[])],vw=[...(m.viewers||[])];if(m.role&&m.role!=='owner'&&m.ownerEmail)ed.push(m.ownerEmail);
+    const ppl=[...new Set([...ed,...vw])].filter(x=>x&&x!==myEmail()).length,hn=names().length,cb=(id,label,n,dis)=>`<label class="ck"><input type="checkbox" id="${id}" ${dis?'disabled':'checked'}> <span>${label}${n!=null?` <span class="muted">(${n})</span>`:''}</span></label>`;
+    h=`<div class="sh"><h2>Copy hunt</h2>${X}</div>
+    <label for="cT">Name of the copy</label><input id="cT" value="${esc((plan.title+' (copy)').slice(0,60))}" maxlength="60">
+    <label>Include</label>
+    ${cb('cH','Hunters and their assignments',hn)}${cb('cS','Stands',plan.stands.length)}${cb('cP','Walker paths',plan.paths.length)}
+    ${cb('cE','Share with the same people',ppl,!ppl||!fbUser)}${!fbUser&&ppl?'<p class="muted small" style="margin:0">Sign in to share the copy.</p>':!ppl?'<p class="muted small" style="margin:0">This hunt isn’t shared with anyone.</p>':''}
+    <p class="muted small">The meeting spot and wind come along too. The date is left blank.</p>
+    <div class="acts"><button class="go" data-docopy>Make copy</button><button data-hunts>Cancel</button></div>`}
   if(kind==='mine'){const ns=names(),my=myName(),j=plan.stands.findIndex(s=>my&&s.hunter.trim()===my),k=i!=null&&i>=0?i:j,s=plan.stands[k];
     h=`<div class="sh"><h2>Find my stand</h2>${X}</div><select id="mS"><option value="">Choose your name…</option>${ns.map(n=>`<option${n===my?' selected':''}>${esc(n)}</option>`).join('')}</select>`+
     (s?`<div class="mine"><div class="muted small">${s.hunter.trim()?esc(s.hunter.trim())+(k===j?', you’re on':' is on'):'Open stand'}</div><h2>#${k+1} ${esc(sName(s,k))}</h2>${s.note?`<div>${esc(s.note)}</div>`:''}<div class="muted small">${esc(fromMeet(s))}</div></div>
@@ -446,7 +457,8 @@ $('#sheet').addEventListener('click',e=>{const b=e.target.closest('button,[data-
     return peopleChange((ed,vw)=>r==='editor'?[[...ed.filter(x=>x!==em),em],vw.filter(x=>x!==em)]:[ed.filter(x=>x!==em),[...vw.filter(x=>x!==em),em]],`Shared with ${em}`)}
   if(d.prm){if(b.textContent!=='Remove?'){b.textContent='Remove?';return}const em=d.prm;return peopleChange((ed,vw)=>[ed.filter(x=>x!==em),vw.filter(x=>x!==em)],`Stopped sharing with ${em}`)}
   if('signin' in d)return cloudSignIn();if('signout' in d){fb&&fb.auth.signOut();toast('Signed out — your hunts stay on this phone');return}
-  if('new' in d)return newHunt(false);if('dup' in d)return newHunt(true);if('backup' in d)return backup();if('hunts' in d)return openSheet('hunts');
+  if('new' in d)return newHunt(false);if('dup' in d)return openSheet('copy');
+  if('docopy' in d){const c=id=>{const e=document.getElementById(id);return!!(e&&e.checked)};return newHunt(true,{title:($('#cT').value||'').trim(),hunters:c('cH'),stands:c('cS'),paths:c('cP'),people:c('cE')})}if('backup' in d)return backup();if('hunts' in d)return openSheet('hunts');
   if('min' in d)return setMin(!sheetMin);
   if('x' in d)closeSheet();else if('list' in d)openSheet('list');else if('hunt' in d)openSheet('hunt');else if('mineopen' in d)openSheet('mine');
   else if(d.go!=null){const i=+d.go,s=plan.stands[i];sel=i;drawPins();M&&M.go(s,16);isRO()?openSheet('mine',i):openEdit(i)}
