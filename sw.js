@@ -1,5 +1,5 @@
 // Hunt Stand Map service worker: keeps the app and saved satellite tiles available offline.
-const APP = 'hsm-app-v21';
+const APP = 'hsm-app-v22';
 const TILES = 'hsm-tiles';
 const SHELL = ['./', './index.html', './config.js', './manifest.webmanifest', './icon-192.png', './icon-512.png',
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js', 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'];

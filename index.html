@@ -122,8 +122,13 @@ function load(){const lv=location.hash.match(/^#h=([0-9a-f]{20,})/);
   if(e){setCur(e.id);plan=norm(e.plan)}else{setCur(rid());plan=blank()}}
 function refresh(fit){sel=-1;moving=-1;if(mode!=='idle')setMode('idle');head();drawPins();if(fit&&M&&allPts().length)M.fit(allPts())}
 function openHunt(id){save();const e=getList().find(x=>x.id===id);if(!e)return;setCur(id);plan=norm(e.plan);refresh(true);toast('Opened '+plan.title);openSheet('hunts')}
-function newHunt(copy){save();const p=copy?norm(JSON.parse(JSON.stringify(plan))):blank();if(copy){p.title=(plan.title+' (copy)').slice(0,60);p.date=''}
-  setCur(rid());plan=p;save();refresh(false);openSheet('hunt');toast(copy?'Copied — set the new date':'New hunt started')}
+function newHunt(copy){const src=curMeta();save();const p=copy?norm(JSON.parse(JSON.stringify(plan))):blank();if(copy){p.title=(plan.title+' (copy)').slice(0,60);p.date=''}
+  setCur(rid());plan=p;save();refresh(false);openSheet('hunt');toast(copy?'Copied — set the new date':'New hunt started');
+  if(copy){const me=myEmail(),ed=[...(src.editors||[])],vw=[...(src.viewers||[])];
+    if(src.role&&src.role!=='owner'&&src.ownerEmail&&!ed.includes(src.ownerEmail))ed.push(src.ownerEmail);
+    const E=ed.filter(x=>x&&x!==me),V=vw.filter(x=>x&&x!==me&&!E.includes(x));
+    if(E.length||V.length){if(fbUser)setPeople(E,V).then(()=>{toast(`Copied — shared with the same ${E.length+V.length===1?'person':(E.length+V.length)+' people'}. Set the new date.`);if(sheet==='hunt')openSheet('hunt')}).catch(e=>toast(fbErr(e)));
+      else toast('Copied. Sign in to share it with the same people as the original.')}}}
 function delHunt(id){const dl=getDel();dl[id]=Date.now();putDel(dl);if(typeof cloudDel==='function')cloudDel(id);const l=getList().filter(x=>x.id!==id);putList(l);if(id===curId){if(l[0]){setCur(l[0].id);plan=norm(l[0].plan)}else{setCur(rid());plan=blank();save()}refresh(true)}openSheet('hunts')}
 function backup(){save();const b=new Blob([JSON.stringify({app:'hunt-stand-map',v:1,hunts:getList()},null,1)],{type:'application/json'}),a=document.createElement('a');
   const d=new Date(),ds=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
@@ -281,7 +286,7 @@ const GERR={RefererNotAllowedMapError:'This web address isn’t allowed by your 
   MissingKeyMapError:'No key reached Google. Paste it again in Hunt details.',
   ApiTargetBlockedMapError:'Your key’s API restrictions don’t include Maps JavaScript API. Edit the key and add it.',
   ExpiredKeyMapError:'This key has expired or was deleted. Make a new one in the Cloud console.'};
-let gerr='';const VER='Version 20';
+let gerr='';const VER='Version 21';
 function note(t){let n=$('#note');if(!n){n=document.createElement('div');n.id='note';n.style.cssText='position:fixed;z-index:1150;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 64px);max-width:520px;margin:auto;background:#fbfaf5;color:#16190f;border-left:7px solid #ff5a0a;border-radius:12px;padding:12px 14px;box-shadow:0 4px 18px #0008;font-size:15px';document.body.appendChild(n)}
   n.innerHTML=`<b>Google Maps didn’t work</b><div style="margin:4px 0 8px">${esc(t)}</div><div class="muted small" style="margin-bottom:8px">Showing the free Esri satellite map for now. ${esc(VER)}${gerr?' · Google’s code: '+esc(gerr):''} · page address: ${esc(location.protocol+'//'+location.host)}</div><button id="noteX">OK</button>`;
   $('#noteX').onclick=()=>n.remove()}
@@ -386,7 +391,7 @@ function openSheet(kind,i){const S=$('#sheet'),keep=sheet===kind&&S.classList.co
     <label>Meeting spot / parking</label><div class="acts" style="margin-top:0"><button data-meet>${plan.meet?'Move meeting spot':'Set meeting spot'}</button>${plan.meet?'<button data-nomeet>Remove</button>':''}</div>
     <label for="hR">Hunters — one per line (up to 20)</label><textarea id="hR" rows="6" placeholder="Mike R.&#10;Dale&#10;Tommy">${esc(plan.roster.join('\n'))}</textarea>
     ${GOOGLE_KEY?'':`<label for="hK">Google Maps API key (optional)</label><input id="hK" value="${esc((()=>{try{return localStorage.getItem('hunt-gkey')||''}catch(e){return''}})())}" placeholder="Leave blank for free Esri satellite">`}
-    <div class="acts"><button data-list>Stands</button><button data-hunts>Saved hunts</button><button data-wipe>Clear all stands</button></div>
+    <div class="acts"><button data-list>Stands</button><button data-hunts>Saved hunts</button><button data-wipe>Clear all stands &amp; paths</button></div>
     <label>Offline map</label><p class="muted small" id="offS" style="margin:0 0 6px">${esc(offInfo())}</p>
     <div class="acts" style="margin-top:0"><button class="go" data-off>Save map for offline</button><button data-offclr>Clear saved map</button></div>
     <label>People</label>${peopleHTML()}
@@ -441,7 +446,7 @@ $('#sheet').addEventListener('click',e=>{const b=e.target.closest('button,[data-
   else if('move' in d){moving=sel;setMode('add');$('#modeT').textContent=`Tap the new spot for #${moving+1}`}
   else if('del' in d){if(delArm!==sel){delArm=sel;b.textContent='Tap again to delete';return}plan.stands.splice(sel,1);sel=-1;commit();openSheet('list')}
   else if('meet' in d)setMode('meet');else if('nomeet' in d){plan.meet=null;commit();openSheet('hunt')}
-  else if('wipe' in d){if(b.textContent!=='Tap again to clear'){b.textContent='Tap again to clear';return}plan.stands=[];commit();toast('All stands cleared')}
+  else if('wipe' in d){if(b.textContent!=='Tap again to clear'){b.textContent='Tap again to clear';return}plan.stands=[];plan.paths=[];sel=psel=drawing=-1;commit();toast('All stands and paths cleared');openSheet('hunt')}
   else if(d.copy)copy(d.copy,b);else if('native' in d)navigator.share({title:plan.title,text:groupText()}).catch(()=>{});
   else if('copyplan' in d){view=false;liveId='';if(liveUnsub){liveUnsub();liveUnsub=null}setCur(rid());history.replaceState(null,'',location.pathname);save();$('#bShare').textContent='Share';head();closeSheet();toast('Saved to your hunts — you can edit it now')}});
 $('#sheet').addEventListener('change',e=>{if(e.target.id==='rf'&&e.target.files[0])restore(e.target.files[0])});
