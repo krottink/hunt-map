@@ -1,5 +1,5 @@
 // Hunt Stand Map service worker: keeps the app and saved satellite tiles available offline.
-const APP = 'hsm-app-v11';
+const APP = 'hsm-app-v12';
 const TILES = 'hsm-tiles';
 const SHELL = ['./', './index.html', './config.js', './manifest.webmanifest', './icon-192.png', './icon-512.png',
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js', 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'];
@@ -35,7 +35,9 @@ self.addEventListener('fetch', e => {
 
   // The app itself: newest from the network, saved copy when offline.
   if (req.mode === 'navigate' || url.origin === location.origin) {
-    e.respondWith(fetch(req).then(res => {
+    // no-cache: always ask GitHub for the newest copy instead of reusing one from the browser's 10-minute cache.
+    const fresh = req.mode === 'navigate' ? new Request(req.url, { cache: 'no-cache', credentials: 'same-origin' }) : new Request(req, { cache: 'no-cache' });
+    e.respondWith(fetch(fresh).then(res => {
       if (res.ok) { const copy = res.clone(); caches.open(APP).then(c => c.put(req.mode === 'navigate' ? './index.html' : req, copy)); }
       return res;
     }).catch(() => caches.match(req, { ignoreSearch: true }).then(hit => hit || caches.match('./index.html'))));
