@@ -16,6 +16,7 @@ const GOOGLE_KEY = String((window.HUNT_CONFIG||{}).googleKey||'').trim();
 <style>
 :root{--org:#ff5a0a;--ink:#16190f;--card:#fbfaf5;--line:#d3cfbd;--mute:#5d6152;--olive:#2f3a24}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 html,body{margin:0;height:100%;font:16px/1.45 Barlow,system-ui,sans-serif;color:var(--ink);background:#1b2116;overflow:hidden}
 #mapwrap{position:fixed;inset:0}#map{width:100%;height:100%}
 h1,h2{font-family:"Barlow Condensed",Barlow,sans-serif;margin:0;line-height:1.05}
@@ -34,6 +35,7 @@ label{display:block;font-size:14px;font-weight:600;color:var(--mute);margin:10px
 /* bottom */
 #bar{position:fixed;z-index:1000;left:0;right:0;bottom:0;padding:10px 10px calc(env(safe-area-inset-bottom) + 12px);display:flex;gap:8px;justify-content:center;flex-wrap:wrap;pointer-events:none}
 #bar>*{pointer-events:auto;box-shadow:0 2px 10px #0006}
+#bar button.on{background:#16190f!important;color:#fff!important;border-color:#ff5a0a!important;box-shadow:0 0 0 3px #ff5a0a,0 2px 10px #0006}
 #mode{background:#16190ff2;color:#fff;border-radius:12px;padding:8px 8px 8px 14px;display:flex;gap:12px;align-items:center;font-weight:600}
 #sheet{position:fixed;z-index:1100;left:0;right:0;bottom:0;max-height:62vh;overflow:auto;background:var(--card);border-radius:18px 18px 0 0;padding:14px 16px calc(env(safe-area-inset-bottom) + 18px);box-shadow:0 -6px 24px #0007;transform:translateY(105%);transition:transform .25s}
 #sheet.open{transform:none}
@@ -266,7 +268,7 @@ const GERR={RefererNotAllowedMapError:'This web address isn’t allowed by your 
   MissingKeyMapError:'No key reached Google. Paste it again in Hunt details.',
   ApiTargetBlockedMapError:'Your key’s API restrictions don’t include Maps JavaScript API. Edit the key and add it.',
   ExpiredKeyMapError:'This key has expired or was deleted. Make a new one in the Cloud console.'};
-let gerr='';const VER='Version 15';
+let gerr='';const VER='Version 16';
 function note(t){let n=$('#note');if(!n){n=document.createElement('div');n.id='note';n.style.cssText='position:fixed;z-index:1150;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 64px);max-width:520px;margin:auto;background:#fbfaf5;color:#16190f;border-left:7px solid #ff5a0a;border-radius:12px;padding:12px 14px;box-shadow:0 4px 18px #0008;font-size:15px';document.body.appendChild(n)}
   n.innerHTML=`<b>Google Maps didn’t work</b><div style="margin:4px 0 8px">${esc(t)}</div><div class="muted small" style="margin-bottom:8px">Showing the free Esri satellite map for now. ${esc(VER)}${gerr?' · Google’s code: '+esc(gerr):''} · page address: ${esc(location.protocol+'//'+location.host)}</div><button id="noteX">OK</button>`;
   $('#noteX').onclick=()=>n.remove()}
@@ -305,14 +307,15 @@ function tap(lat,lng){
   if(sheet)closeSheet()}
 function pathTap(k){if(mode!=='idle')return;psel=k;sel=-1;drawPins();openSheet('pedit',k)}
 function pinTap(id){if(typeof id==='string'&&id[0]==='p'){if(mode==='idle')pathTap(+id.slice(1));return}if(id==='meet'){isRO()?toast('Meeting spot'):openSheet('hunt');return}sel=id;drawPins();isRO()?openSheet('mine',id):openEdit(id)}
-function setMode(m){mode=m;const on=m!=='idle';$('#mode').hidden=!on;$('#bAdd').hidden=$('#bPath').hidden=on||isRO();$('#bUndo').hidden=m!=='path';
+function setMode(m){mode=m;const on=m!=='idle';$('#mode').hidden=!on;$('#bAdd').hidden=$('#bPath').hidden=isRO();$('#bUndo').hidden=m!=='path';
+  const sOn=m==='add'&&moving<0,pOn=m==='path';$('#bAdd').classList.toggle('on',sOn);$('#bPath').classList.toggle('on',pOn);$('#bAdd').setAttribute('aria-pressed',sOn);$('#bPath').setAttribute('aria-pressed',pOn);
   const q=plan.paths[drawing];
   $('#modeT').textContent=moving>=0?`Tap the new spot for #${moving+1}`:m==='meet'?'Tap the meeting spot':m==='path'?(q&&q.pts.length?`Path: ${q.pts.length} point${q.pts.length>1?'s':''} · ${fmtD(plen(q))}`:'Tap where the walk starts'):`Tap to place stand #${plan.stands.length+1}`;
   if(on&&sheet)closeSheet();drawPins()}
 function commit(){save();drawPins();head();if(sheet==='list')openSheet('list');if(sheet==='share')openSheet('share')}
 function head(){$('#ttl').textContent=plan.title+(plan.date?' · '+fmtDate(plan.date):'');document.title=plan.title;
   const w=$('#wind');w.hidden=!plan.wind;if(plan.wind)w.innerHTML=`<svg width="20" height="20" viewBox="-10 -10 20 20" style="transform:rotate(${(DIRS.indexOf(plan.wind)-1)*45+180}deg)"><path d="M0-8V7M-4 3L0 8 4 3" stroke="#9fd0ff" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg>Wind ${plan.wind}`;
-  $('#bAdd').hidden=$('#bPath').hidden=isRO()||mode!=='idle'}
+  $('#bAdd').hidden=$('#bPath').hidden=isRO()}
 const myName=()=>{try{return localStorage.getItem('hunt-me')||''}catch(e){return''}};
 
 /* ---------- sheets ---------- */
@@ -427,14 +430,15 @@ $('#sheet').addEventListener('input',e=>{const t=e.target,s=plan.stands[sel];
 $('#sheet').addEventListener('change',e=>{const pr=e.target.dataset&&e.target.dataset.prole;if(pr){const r=e.target.value;peopleChange((ed,vw)=>r==='editor'?[[...ed.filter(x=>x!==pr),pr],vw.filter(x=>x!==pr)]:[ed.filter(x=>x!==pr),[...vw.filter(x=>x!==pr),pr]],r==='editor'?`${pr} can now edit`:`${pr} can now only view`);return}
   if(e.target.id==='hK')toast('Reload the page to switch to Google Maps')});
 $('#bList').onclick=()=>openSheet('list');$('#bHunts').onclick=()=>view?toast('Tap “Edit my own copy” to save this hunt'):openSheet('hunts');$('#bShare').onclick=()=>view?openSheet('mine'):openSheet('share');$('#ttl').onclick=()=>isRO()?openSheet('list'):openSheet('hunt');
-$('#bAdd').onclick=()=>{if(plan.stands.length>=MAX)return toast('20 stands is the limit');setMode('add')};
-$('#bPath').onclick=()=>{if(plan.paths.length>=MAX)return toast('20 paths is the limit');const used=plan.paths.map(q=>q.color);
+$('#bAdd').onclick=()=>{if(mode==='add'&&moving<0)return finishMode(true);if(mode!=='idle')finishMode(false);if(plan.stands.length>=MAX)return toast('20 stands is the limit');setMode('add')};
+$('#bPath').onclick=()=>{if(mode==='path')return finishMode(true);if(mode!=='idle')finishMode(false);if(plan.paths.length>=MAX)return toast('20 paths is the limit');const used=plan.paths.map(q=>q.color);
   plan.paths.push({name:'',hunter:'',color:PCOL.find(c=>!used.includes(c))||PCOL[plan.paths.length%PCOL.length],pts:[]});drawing=plan.paths.length-1;psel=-1;setMode('path')};
 $('#bUndo').onclick=()=>{const q=plan.paths[drawing];if(q&&q.pts.length){q.pts.pop();save();setMode('path')}};
-$('#bDone').onclick=()=>{if(mode==='path'){const k=drawing;drawing=-1;const q=plan.paths[k];
-    if(!q||q.pts.length<2){if(q&&!q.pts.length||q&&q.pts.length<2)plan.paths.splice(k,1);setMode('idle');commit();toast('A path needs at least 2 points');return}
-    setMode('idle');commit();openSheet('pedit',k);return}
-  moving=-1;setMode('idle');head();if(plan.stands.length)openSheet('list')};
+function finishMode(show){if(mode==='path'){const k=drawing;drawing=-1;const q=plan.paths[k];
+    if(!q||q.pts.length<2){if(q)plan.paths.splice(k,1);setMode('idle');commit();if(q&&q.pts.length)toast('A path needs at least 2 points');return}
+    setMode('idle');commit();if(show)openSheet('pedit',k);return}
+  const was=mode;moving=-1;setMode('idle');head();if(show&&was==='add'&&plan.stands.length)openSheet('list')}
+$('#bDone').onclick=()=>finishMode(true);
 $('#bMe').onclick=()=>{if(!navigator.geolocation)return toast('Location isn’t available here');if(me&&M){M.go(me,16);return}
   toast('Finding you…');watch=navigator.geolocation.watchPosition(p=>{const f=!me;me={lat:p.coords.latitude,lng:p.coords.longitude};drawPins();if(f&&M)M.go(me,16)},()=>toast('Couldn’t get your location'),{enableHighAccuracy:true})};
 
