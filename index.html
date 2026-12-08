@@ -27,10 +27,13 @@ label{display:block;font-size:14px;font-weight:600;color:var(--mute);margin:10px
 :focus-visible{outline:3px solid var(--org);outline-offset:2px}
 /* top bar */
 #top{position:fixed;left:0;right:0;top:0;z-index:1000;padding:calc(env(safe-area-inset-top) + 8px) 10px 8px;display:flex;gap:8px;align-items:center;background:linear-gradient(#000a,#0000)}
-#top h1{flex:1;color:#fff;font-size:26px;text-shadow:0 1px 4px #000;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
 #top button{background:#fffffff0;border:0;padding:8px 11px}
-@media(max-width:400px){#top h1{font-size:21px}#top button{padding:8px 9px;font-size:15px}}
-@media(max-width:360px){#top{gap:5px}#top button{padding:8px 7px;font-size:14px}}
+#top .hb{flex:1;justify-content:space-between;gap:8px;min-width:0;padding:6px 12px;text-align:left;font:700 21px/1.1 "Barlow Condensed",Barlow,sans-serif}
+#top .hb #ttl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}#top .hb i{font-style:normal;font-size:14px;color:var(--mute);flex:none}
+@media(max-width:400px){#top button{padding:8px 9px;font-size:15px}#top .hb{font-size:19px;padding:6px 10px}}
+@media(max-width:360px){#top{gap:5px}#top button{padding:8px 7px;font-size:14px}#top .hb{font-size:18px}}
+.tabs{display:flex;gap:6px;align-items:center;position:sticky;top:-14px;z-index:2;background:var(--card);margin:-14px -16px 8px;padding:14px 16px 10px;border-bottom:1px solid var(--line)}
+.tabs [data-tab]{flex:1;min-height:42px;padding:8px 6px}.tabs [data-tab].on{background:#16190f;color:#fff;border-color:#16190f}.tabs [data-x]{flex:none}
 #wind{position:fixed;z-index:1000;right:10px;top:calc(env(safe-area-inset-top) + 64px);background:#000b;color:#9fd0ff;border-radius:10px;padding:6px 10px;font-weight:600;display:flex;gap:6px;align-items:center}
 /* bottom */
 #bar{position:fixed;z-index:1000;left:0;right:0;bottom:0;padding:10px 10px calc(env(safe-area-inset-bottom) + 12px);display:flex;gap:8px;justify-content:center;flex-wrap:wrap;pointer-events:none}
@@ -70,7 +73,7 @@ textarea{min-height:150px;font-size:15px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body>
 <div id="mapwrap"><div id="map"></div></div>
-<div id="top"><h1 id="ttl" title="Hunt details">Hunt stand map</h1><button id="bInstall" class="go" hidden>Install</button><button id="bHunts">Hunts</button><button id="bList">Stands</button><button id="bShare">Share</button></div>
+<div id="top"><button id="bHunt" class="hb" aria-label="Hunts, details and stands"><span id="ttl">Hunt stand map</span><i aria-hidden="true">▼</i></button><button id="bInstall" class="go" hidden>Install</button><button id="bShare">Share</button></div>
 <div id="wind" hidden></div>
 <div id="bar"><button id="bMe" aria-label="Show my location">◎ Me</button><button id="bAdd">+ Stand</button><button id="bPath">+ Path</button><div id="mode" hidden><span id="modeT"></span><button id="bUndo" hidden>Undo</button><button id="bDone">Done</button></div></div>
 <div id="sheet" role="dialog" aria-label="Details"></div>
@@ -268,7 +271,7 @@ const GERR={RefererNotAllowedMapError:'This web address isn’t allowed by your 
   MissingKeyMapError:'No key reached Google. Paste it again in Hunt details.',
   ApiTargetBlockedMapError:'Your key’s API restrictions don’t include Maps JavaScript API. Edit the key and add it.',
   ExpiredKeyMapError:'This key has expired or was deleted. Make a new one in the Cloud console.'};
-let gerr='';const VER='Version 18';
+let gerr='';const VER='Version 19';
 function note(t){let n=$('#note');if(!n){n=document.createElement('div');n.id='note';n.style.cssText='position:fixed;z-index:1150;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 64px);max-width:520px;margin:auto;background:#fbfaf5;color:#16190f;border-left:7px solid #ff5a0a;border-radius:12px;padding:12px 14px;box-shadow:0 4px 18px #0008;font-size:15px';document.body.appendChild(n)}
   n.innerHTML=`<b>Google Maps didn’t work</b><div style="margin:4px 0 8px">${esc(t)}</div><div class="muted small" style="margin-bottom:8px">Showing the free Esri satellite map for now. ${esc(VER)}${gerr?' · Google’s code: '+esc(gerr):''} · page address: ${esc(location.protocol+'//'+location.host)}</div><button id="noteX">OK</button>`;
   $('#noteX').onclick=()=>n.remove()}
@@ -329,6 +332,8 @@ function peopleHTML(){const m=curMeta();if(!fbOn())return'<p class="muted small"
     <div class="acts" style="margin-top:8px"><button class="go" data-padd>Share</button></div><p class="muted small" style="margin:6px 0 0">They sign in to this app with that Google account and the hunt appears under <b>Hunts</b>.</p>`}
 async function peopleChange(fn,msg){const m=curMeta();let ed=[...(m.editors||[])],vw=[...(m.viewers||[])];[ed,vw]=fn(ed,vw);
   try{await setPeople(ed,vw);toast(msg)}catch(e){toast(fbErr(e))}if(sheet==='hunt')openSheet('hunt')}
+let lastTab='list';const TABN={hunts:'Hunts',hunt:'Details',list:'Stands'};
+function tabsFor(){return view?['list']:isRO()?['hunts','list']:['hunts','hunt','list']}
 function closeSheet(){$('#sheet').classList.remove('open');sheet='';if(sel>=0||psel>=0){sel=-1;psel=-1;drawPins()}}
 function openEdit(i){openSheet('edit',i)}
 function openSheet(kind,i){const S=$('#sheet'),keep=sheet===kind&&S.classList.contains('open')?S.scrollTop:0;sheet=kind;delArm=-1;let h='';
@@ -338,7 +343,7 @@ function openSheet(kind,i){const S=$('#sheet'),keep=sheet===kind&&S.classList.co
       :`<p class="muted">${isRO()?'No stands in this plan.':'Tap <b>+ Stand</b>, then tap the map where each stand is.'}</p>`);
     if(!isRO()){const ns=plan.stands.map(s=>s.hunter.trim()).filter(Boolean),w=[],dup=[...new Set(ns.filter((x,j)=>ns.indexOf(x)!==j))],un=plan.roster.filter(x=>!ns.includes(x)&&!plan.paths.some(q=>q.hunter.trim()===x));
       if(dup.length)w.push('On two stands: '+dup.join(', '));if(un.length)w.push('No stand or path yet: '+un.join(', '));
-      h+=w.map(x=>`<div class="warn">${esc(x)}</div>`).join('')+`<div class="acts"><button data-hunt>Hunt details &amp; hunters</button></div>`}
+      h+=w.map(x=>`<div class="warn">${esc(x)}</div>`).join('')}
     else h+=`<div class="acts"><button data-mineopen>Find my stand</button></div>`}
   if(kind==='list'){const np=plan.paths.length;
     h+=`<h2 class="sec">Walker paths (${np})</h2>`+(np?plan.paths.map((q,k)=>`<div class="row" data-pgo="${k}"><span class="sw" style="background:${q.color}"></span><div class="t"><b>${esc(pName(q,k))}</b><span class="${q.hunter.trim()?'':'opn'}">${esc(q.hunter.trim()||'Open')}</span></div><span class="muted small">${fmtD(plen(q))}</span></div>`).join('')
@@ -388,6 +393,8 @@ function openSheet(kind,i){const S=$('#sheet'),keep=sheet===kind&&S.classList.co
     plan.paths.map((q,pk)=>[q,pk]).filter(([q])=>my&&q.hunter.trim()===my).map(([q,pk])=>{const st=pStart(q);return`<div class="mine" style="border-left-color:${q.color}"><div class="muted small">${esc(my)}, you’re walking</div><h2>${esc(pName(q,pk))}</h2><div class="muted small">${fmtD(plen(q))}${st&&plan.meet?' · starts '+esc(fromMeet(st)):''}</div></div>
       <div class="acts">${st?`<a class="btn go" href="${navURL(st)}" target="_blank" rel="noopener">Directions to start</a>`:''}<button data-pgo="${pk}">Show path</button></div>`}).join('')+
     `<div class="acts"><button data-list>All stands</button><button data-copyplan>Edit my own copy</button></div>`}
+  const tb=tabsFor();if(tb.length>1&&tb.includes(kind)){lastTab=kind;
+    h=`<div class="tabs" role="tablist">${tb.map(t=>`<button role="tab" data-tab="${t}" class="${t===kind?'on':''}" aria-selected="${t===kind}">${TABN[t]}</button>`).join('')}${X}</div>`+h.replace(X,'')}
   S.innerHTML=h;S.classList.add('open');S.scrollTop=keep}
 function groupText(){const o=[plan.title+(plan.date?' — '+fmtDate(plan.date):'')];if(plan.meet)o.push('Meet: '+pinURL(plan.meet));if(plan.wind)o.push('Wind from '+plan.wind);o.push('');
   plan.stands.forEach((s,i)=>o.push(`#${i+1} ${sName(s,i)} — ${s.hunter.trim()||'OPEN'}${s.note?' ('+s.note+')':''}\n${navURL(s)}`));
@@ -404,6 +411,7 @@ $('#sheet').addEventListener('click',e=>{const b=e.target.closest('button,[data-
   if('pdel' in d){if(b.textContent!=='Tap again to delete'){b.textContent='Tap again to delete';return}plan.paths.splice(psel,1);psel=-1;commit();openSheet('list');return}
   if('off' in d)return saveOffline();if('install' in d){installEvt&&installEvt.prompt();installEvt=null;return}
   if('offclr' in d){if(b.textContent!=='Tap again to clear'){b.textContent='Tap again to clear';return}('caches' in window?caches.delete('hsm-tiles'):Promise.resolve()).then(()=>{try{localStorage.removeItem('hunt-off')}catch(e){}toast('Saved map cleared');openSheet('hunt')});return}
+  if(d.tab)return openSheet(d.tab);
   if('padd' in d){const em=($('#shE').value||'').trim().toLowerCase(),r=$('#shR').value;if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em))return toast('Enter a full email address');
     if(em===myEmail())return toast('That’s you — you already own this hunt');const m=curMeta();if((m.editors||[]).length+(m.viewers||[]).length>=20&&![...(m.editors||[]),...(m.viewers||[])].includes(em))return toast('20 people is the limit');
     return peopleChange((ed,vw)=>r==='editor'?[[...ed.filter(x=>x!==em),em],vw.filter(x=>x!==em)]:[ed.filter(x=>x!==em),[...vw.filter(x=>x!==em),em]],`Shared with ${em}`)}
@@ -434,7 +442,7 @@ $('#sheet').addEventListener('change',e=>{const t=e.target;
     if(moved.length){save();drawPins();toast(`${name} moved here — ${moved.join(', ')} ${moved.length>1?'are':'is'} now open`)}return}
   const pr=e.target.dataset&&e.target.dataset.prole;if(pr){const r=e.target.value;peopleChange((ed,vw)=>r==='editor'?[[...ed.filter(x=>x!==pr),pr],vw.filter(x=>x!==pr)]:[ed.filter(x=>x!==pr),[...vw.filter(x=>x!==pr),pr]],r==='editor'?`${pr} can now edit`:`${pr} can now only view`);return}
   if(e.target.id==='hK')toast('Reload the page to switch to Google Maps')});
-$('#bList').onclick=()=>openSheet('list');$('#bHunts').onclick=()=>view?toast('Tap “Edit my own copy” to save this hunt'):openSheet('hunts');$('#bShare').onclick=()=>view?openSheet('mine'):openSheet('share');$('#ttl').onclick=()=>isRO()?openSheet('list'):openSheet('hunt');
+$('#bHunt').onclick=()=>{const t=tabsFor();if(sheet&&t.includes(sheet))return closeSheet();openSheet(t.includes(lastTab)?lastTab:'list')};$('#bShare').onclick=()=>view?openSheet('mine'):openSheet('share');
 $('#bAdd').onclick=()=>{if(mode==='add'&&moving<0)return finishMode(true);if(mode!=='idle')finishMode(false);if(plan.stands.length>=MAX)return toast('20 stands is the limit');setMode('add')};
 $('#bPath').onclick=()=>{if(mode==='path')return finishMode(true);if(mode!=='idle')finishMode(false);if(plan.paths.length>=MAX)return toast('20 paths is the limit');const used=plan.paths.map(q=>q.color);
   plan.paths.push({name:'',hunter:'',color:PCOL.find(c=>!used.includes(c))||PCOL[plan.paths.length%PCOL.length],pts:[]});drawing=plan.paths.length-1;psel=-1;setMode('path')};
