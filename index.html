@@ -64,6 +64,9 @@ textarea{min-height:150px;font-size:15px}
 .pin.on b{outline:3px solid #fff;transform:scale(1.15)}
 .pin.meet b{border-radius:7px;background:#fff;font-size:14px}
 .pin.pst{left:-13px;top:-13px}.pin.pst b{width:26px;height:26px;font-size:12px;color:#000}
+.pin.drag{touch-action:none;cursor:grab}.pin.drag b{box-shadow:0 0 0 4px #fff,0 0 0 7px #ff5a0a,0 2px 8px #000}
+.vh{position:absolute;left:-12px;top:-12px;width:24px;height:24px;border-radius:50%;background:#fff;border:4px solid #000;box-shadow:0 1px 5px #000;touch-action:none;cursor:grab;pointer-events:auto}
+.vh::before{content:"";position:absolute;inset:-12px;border-radius:50%}
 .vtx{position:absolute;left:-6px;top:-6px;width:12px;height:12px;border-radius:50%;background:#fff;border:2px solid #000;pointer-events:none}
 .sw{display:inline-block;width:30px;height:10px;border-radius:5px;border:1.5px solid #0006;flex:none;vertical-align:middle}
 .cols{display:flex;flex-wrap:wrap;gap:10px}.cb{width:44px;height:44px;min-height:44px;border-radius:50%;padding:0;border:3px solid #fff;box-shadow:0 0 0 1.5px #0005}.cb.on{box-shadow:0 0 0 4px #16190f}
@@ -228,12 +231,19 @@ const pName=(q,k)=>q.name.trim()||PNAMES[PCOL.indexOf(q.color)]+' path';
 let tt;function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(tt);tt=setTimeout(()=>e.style.display='none',2200)}
 
 /* ---------- map engines (Google if key works, else Leaflet + Esri imagery) ---------- */
-function pinHTML(p){if(p.kind==='vtx')return'<div class="vtx"></div>';if(p.kind==='pstart')return`<div class="pin pst${p.on?' on':''}"><b style="background:${PCOL.includes(p.color)?p.color:PCOL[0]}">▶</b>${p.label?`<span class="${p.open?'o':''}">${esc(p.label)}</span>`:''}</div>`;
-  return p.kind==='me'?'<div class="medot"></div>':`<div class="pin${p.kind==='meet'?' meet':''}${p.on?' on':''}"><b>${esc(p.n)}</b>${p.label?`<span class="${p.open?'o':''}">${esc(p.label)}</span>`:''}</div>`}
+function pinHTML(p){if(p.kind==='vtx')return'<div class="vtx"></div>';if(p.kind==='vh')return`<div class="vh" style="border-color:${PCOL.includes(p.color)?p.color:'#000'}"></div>`;if(p.kind==='pstart')return`<div class="pin pst${p.on?' on':''}"><b style="background:${PCOL.includes(p.color)?p.color:PCOL[0]}">▶</b>${p.label?`<span class="${p.open?'o':''}">${esc(p.label)}</span>`:''}</div>`;
+  return p.kind==='me'?'<div class="medot"></div>':`<div class="pin${p.kind==='meet'?' meet':''}${p.on?' on':''}${p.drag?' drag':''}"><b>${esc(p.n)}</b>${p.label?`<span class="${p.open?'o':''}">${esc(p.label)}</span>`:''}</div>`}
 function loadScript(src){return new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=no;document.head.appendChild(s)})}
-function googleEngine(onTap,onPin,onLine){
+function googleEngine(onTap,onPin,onLine,onDrag){
   class Pin extends google.maps.OverlayView{constructor(p){super();this.p=p;this.d=document.createElement('div');this.d.className='pw';this.d.innerHTML=pinHTML(p);
-      google.maps.OverlayView.preventMapHitsAndGesturesFrom(this.d);this.d.addEventListener('click',e=>{e.stopPropagation();p.id!=null&&onPin(p.id)})}
+      google.maps.OverlayView.preventMapHitsAndGesturesFrom(this.d);this.d.addEventListener('click',e=>{e.stopPropagation();if(this.dragged)return;p.id!=null&&onPin(p.id)});
+      if(p.drag){const d=this.d;let st=null;
+        d.addEventListener('pointerdown',e=>{e.stopPropagation();e.preventDefault();st={x:e.clientX,y:e.clientY,moved:false};try{d.setPointerCapture(e.pointerId)}catch(x){}});
+        d.addEventListener('pointermove',e=>{if(!st)return;if(!st.moved&&Math.hypot(e.clientX-st.x,e.clientY-st.y)<6)return;st.moved=true;
+          const r=map.getDiv().getBoundingClientRect(),ll=this.getProjection().fromContainerPixelToLatLng(new google.maps.Point(e.clientX-r.left,e.clientY-r.top));
+          if(ll){this.p.lat=ll.lat();this.p.lng=ll.lng();this.draw();onDrag(p.id,this.p.lat,this.p.lng,false)}});
+        const end=()=>{if(!st)return;const m=st.moved;st=null;if(m){this.dragged=true;setTimeout(()=>this.dragged=false,80);onDrag(p.id,this.p.lat,this.p.lng,true)}};
+        d.addEventListener('pointerup',end);d.addEventListener('pointercancel',end)}}
     onAdd(){this.getPanes().overlayMouseTarget.appendChild(this.d)}
     draw(){const pt=this.getProjection().fromLatLngToDivPixel(new google.maps.LatLng(this.p.lat,this.p.lng));if(pt){this.d.style.left=pt.x+'px';this.d.style.top=pt.y+'px'}}
     onRemove(){this.d.remove()}}
@@ -249,7 +259,7 @@ function googleEngine(onTap,onPin,onLine){
     fit(pts){if(!pts.length)return;if(pts.length===1){map.setCenter(pts[0]);map.setZoom(17);return}const b=new google.maps.LatLngBounds();pts.forEach(p=>b.extend(p));map.fitBounds(b,70)},
     bounds(){const b=map.getBounds();if(!b)return null;const n=b.getNorthEast(),s=b.getSouthWest();return{n:n.lat(),e:n.lng(),s:s.lat(),w:s.lng()}},
     go(p,z){map.panTo(p);if(z)map.setZoom(Math.max(map.getZoom(),z))}}}
-function leafletEngine(onTap,onPin,onLine){
+function leafletEngine(onTap,onPin,onLine,onDrag){
   const map=L.map('map',{zoomControl:false,attributionControl:true}).setView([39.5,-98.35],4);
   L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:18,attribution:'Imagery © Esri, Maxar, Earthstar Geographics'}).addTo(map);
   L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:18}).addTo(map);
@@ -259,8 +269,8 @@ function leafletEngine(onTap,onPin,onLine){
   return{lines(list){lg.clearLayers();list.forEach(p=>{lg.addLayer(L.polyline(p.pts,{color:'#000',opacity:.55,weight:p.on?11:8,interactive:false}));
       lg.addLayer(L.polyline(p.pts,{color:p.color,opacity:1,weight:p.on?6:4,interactive:false}));
       if(p.click){const hit=L.polyline(p.pts,{color:'#000',opacity:.01,weight:24,bubblingMouseEvents:false});hit.on('click',e=>{L.DomEvent.stop(e);onLine(p.id)});lg.addLayer(hit)}})},
-    set(list){layer.clearLayers();list.forEach(p=>{const m=L.marker([p.lat,p.lng],{icon:L.divIcon({className:'pw',html:pinHTML(p),iconSize:[0,0]}),keyboard:false,interactive:p.id!=null});
-      if(p.id!=null)m.on('click',()=>onPin(p.id));layer.addLayer(m)})},
+    set(list){layer.clearLayers();list.forEach(p=>{const m=L.marker([p.lat,p.lng],{icon:L.divIcon({className:'pw',html:pinHTML(p),iconSize:[0,0]}),keyboard:false,interactive:p.id!=null,draggable:!!p.drag,zIndexOffset:p.kind==='vh'?1000:p.drag?500:0});
+      if(p.id!=null)m.on('click',()=>onPin(p.id));if(p.drag){m.on('drag',e=>{const ll=m.getLatLng();onDrag(p.id,ll.lat,ll.lng,false)});m.on('dragend',()=>{const ll=m.getLatLng();onDrag(p.id,ll.lat,ll.lng,true)})}layer.addLayer(m)})},
     fit(pts){if(!pts.length)return;if(pts.length===1){map.setView(pts[0],17);return}map.fitBounds(L.latLngBounds(pts.map(p=>[p.lat,p.lng])),{padding:[60,60],maxZoom:18})},
     bounds(){const b=map.getBounds();return{n:b.getNorth(),e:b.getEast(),s:b.getSouth(),w:b.getWest()}},
     go(p,z){map.panTo([p.lat,p.lng]);if(z&&map.getZoom()<z)map.setZoom(z)}}}
@@ -271,7 +281,7 @@ const GERR={RefererNotAllowedMapError:'This web address isn’t allowed by your 
   MissingKeyMapError:'No key reached Google. Paste it again in Hunt details.',
   ApiTargetBlockedMapError:'Your key’s API restrictions don’t include Maps JavaScript API. Edit the key and add it.',
   ExpiredKeyMapError:'This key has expired or was deleted. Make a new one in the Cloud console.'};
-let gerr='';const VER='Version 19';
+let gerr='';const VER='Version 20';
 function note(t){let n=$('#note');if(!n){n=document.createElement('div');n.id='note';n.style.cssText='position:fixed;z-index:1150;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 64px);max-width:520px;margin:auto;background:#fbfaf5;color:#16190f;border-left:7px solid #ff5a0a;border-radius:12px;padding:12px 14px;box-shadow:0 4px 18px #0008;font-size:15px';document.body.appendChild(n)}
   n.innerHTML=`<b>Google Maps didn’t work</b><div style="margin:4px 0 8px">${esc(t)}</div><div class="muted small" style="margin-bottom:8px">Showing the free Esri satellite map for now. ${esc(VER)}${gerr?' · Google’s code: '+esc(gerr):''} · page address: ${esc(location.protocol+'//'+location.host)}</div><button id="noteX">OK</button>`;
   $('#noteX').onclick=()=>n.remove()}
@@ -280,25 +290,33 @@ async function startMap(){const key=(GOOGLE_KEY||(()=>{try{return localStorage.g
   const useLeaflet=async(msg)=>{if(fell)return;fell=true;M=null;const old=$('#map'),fresh=document.createElement('div');fresh.id='map';old.replaceWith(fresh);
     const c=document.createElement('link');c.rel='stylesheet';c.href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';document.head.appendChild(c);
     try{await loadScript('https://unpkg.com/leaflet@1.9.4/dist/leaflet.js')}catch(e){toast('Map failed to load — check your signal.');return}
-    M=leafletEngine(tap,pinTap,pathTap);M.kind='l';drawPins();M.fit(allPts());if(msg)note(msg)};
+    M=leafletEngine(tap,pinTap,pathTap,pinDrag);M.kind='l';drawPins();M.fit(allPts());if(msg)note(msg)};
   if(!key)return useLeaflet();
   if(!navigator.onLine)return useLeaflet();
   const ce=console.error.bind(console);console.error=(...a)=>{const m=String(a[0]||'').match(/(\w+MapError)/);if(m&&!gerr)gerr=m[1];ce(...a)};
   const fail=()=>setTimeout(()=>useLeaflet(GERR[gerr]||'Google refused the key. A brand-new key can take up to 5 minutes to start working — wait a few minutes and reload. If it still fails, check that the Maps JavaScript API is enabled and billing is set up.'),300);
   let done=false;window.gm_authFailure=()=>{done=true;fail()};
   toast('Loading Google Maps…');
-  window.__gm=()=>{if(done)return;done=true;try{M=googleEngine(tap,pinTap,pathTap);M.kind='g';drawPins();M.fit(allPts());
+  window.__gm=()=>{if(done)return;done=true;try{M=googleEngine(tap,pinTap,pathTap,pinDrag);M.kind='g';drawPins();M.fit(allPts());
       const wd=setTimeout(()=>{if(!fell)useLeaflet(GERR[gerr]||'Google Maps started but never drew the map. This usually means billing isn’t set up, the Maps JavaScript API isn’t enabled, or the key is restricted to a different web address.')},12000);
       google.maps.event.addListenerOnce(M.map,'tilesloaded',()=>clearTimeout(wd))}catch(e){fail()}};
   setTimeout(()=>{if(!done){done=true;useLeaflet('Google Maps didn’t load in time. Check your signal and reload.')}},9000);
   loadScript(`https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&callback=__gm&v=weekly&loading=async`).catch(()=>{if(!done){done=true;useLeaflet('Couldn’t reach Google Maps. Check your signal and reload.')}})}
 const allPts=()=>[...plan.stands,...(plan.meet?[plan.meet]:[]),...plan.paths.flatMap(q=>q.pts.map(([lat,lng])=>({lat,lng})))];
-function drawPins(){if(!M)return;const mine=myName(),list=plan.stands.map((s,i)=>({id:i,lat:s.lat,lng:s.lng,n:i+1,label:s.hunter.trim()||'open',open:!s.hunter.trim(),on:i===sel||(mine&&s.hunter.trim()===mine)}));
+const canDrag=()=>!isRO()&&mode==='idle';
+function drawLines(){if(!M)return;const mine=myName();M.lines(plan.paths.map((q,k)=>({id:k,pts:q.pts,color:q.color,on:k===psel||k===drawing||(mine&&q.hunter.trim()===mine),click:mode==='idle'})).filter(x=>x.pts.length>1))}
+function drawPins(){if(!M)return;const mine=myName(),list=plan.stands.map((s,i)=>({id:i,lat:s.lat,lng:s.lng,n:i+1,label:s.hunter.trim()||'open',open:!s.hunter.trim(),on:i===sel||(mine&&s.hunter.trim()===mine),drag:i===sel&&canDrag()}));
   if(plan.meet)list.push({id:'meet',kind:'meet',lat:plan.meet.lat,lng:plan.meet.lng,n:'M',label:'Meet'});
   plan.paths.forEach((q,k)=>{const s=pStart(q);if(s)list.push({id:'p'+k,kind:'pstart',lat:s.lat,lng:s.lng,color:q.color,label:q.hunter.trim()?q.hunter.trim():'open · '+pName(q,k),open:!q.hunter.trim(),on:k===psel});
-    if(k===drawing)q.pts.forEach(([lat,lng])=>list.push({kind:'vtx',lat,lng}))});
+    if(k===drawing)q.pts.forEach(([lat,lng])=>list.push({kind:'vtx',lat,lng}));
+    if(k===psel&&sheet==='pedit'&&canDrag())q.pts.forEach(([lat,lng],j)=>list.push({id:'v'+k+'_'+j,kind:'vh',lat,lng,color:q.color,drag:true}))});
   if(me)list.push({kind:'me',lat:me.lat,lng:me.lng});
-  M.lines(plan.paths.map((q,k)=>({id:k,pts:q.pts,color:q.color,on:k===psel||k===drawing||(mine&&q.hunter.trim()===mine),click:mode==='idle'})).filter(x=>x.pts.length>1));M.set(list)}
+  drawLines();M.set(list)}
+/* a stand pin or path point was dragged; fin=true when the finger lifts */
+function pinDrag(id,lat,lng,fin){if(isRO())return;
+  if(typeof id==='number'){const s=plan.stands[id];if(!s)return;s.lat=lat;s.lng=lng;if(fin){save();drawPins();if(sheet==='edit'&&sel===id)openSheet('edit',id)}return}
+  const m=/^v(\d+)_(\d+)$/.exec(String(id));if(!m)return;const k=+m[1],q=plan.paths[k];if(!q||!q.pts[+m[2]])return;q.pts[+m[2]]=[lat,lng];drawLines();
+  if(fin){save();drawPins();if(sheet==='pedit'&&psel===k)openSheet('pedit',k)}}
 
 /* ---------- interactions ---------- */
 function tap(lat,lng){
@@ -309,7 +327,7 @@ function tap(lat,lng){
     plan.stands.push({lat,lng,name:'',hunter:'',note:''});sel=plan.stands.length-1;commit();setMode('add');return}
   if(sheet)closeSheet()}
 function pathTap(k){if(mode!=='idle')return;psel=k;sel=-1;drawPins();openSheet('pedit',k)}
-function pinTap(id){if(typeof id==='string'&&id[0]==='p'){if(mode==='idle')pathTap(+id.slice(1));return}if(id==='meet'){isRO()?toast('Meeting spot'):openSheet('hunt');return}sel=id;drawPins();isRO()?openSheet('mine',id):openEdit(id)}
+function pinTap(id){if(typeof id==='string'&&id[0]==='v')return;if(typeof id==='string'&&id[0]==='p'){if(mode==='idle')pathTap(+id.slice(1));return}if(id==='meet'){isRO()?toast('Meeting spot'):openSheet('hunt');return}sel=id;drawPins();isRO()?openSheet('mine',id):openEdit(id)}
 function setMode(m){mode=m;const on=m!=='idle';$('#mode').hidden=!on;$('#bAdd').hidden=$('#bPath').hidden=isRO();$('#bUndo').hidden=m!=='path';
   const sOn=m==='add'&&moving<0,pOn=m==='path';$('#bAdd').classList.toggle('on',sOn);$('#bPath').classList.toggle('on',pOn);$('#bAdd').setAttribute('aria-pressed',sOn);$('#bPath').setAttribute('aria-pressed',pOn);
   const q=plan.paths[drawing];
@@ -353,14 +371,14 @@ function openSheet(kind,i){const S=$('#sheet'),keep=sheet===kind&&S.classList.co
       `<div class="mine"><div class="muted small">${esc(PNAMES[ci])} path</div><h2>${esc(q.hunter.trim()||'Open')}</h2><div class="muted small">${fmtD(plen(q))}${s&&plan.meet?' · starts '+esc(fromMeet(s)):''}</div></div>`:
       `<div class="two"><div><label for="pN">Name</label><input id="pN" value="${esc(q.name)}" placeholder="Creek push" maxlength="40"></div><div><label for="pH">Walker</label><input id="pH" list="roster" value="${esc(q.hunter)}" placeholder="Open"><datalist id="roster">${names().map(x=>`<option value="${esc(x)}">`).join('')}</datalist></div></div>
       <label>Color</label><div class="cols">${PCOL.map((c,k)=>`<button class="cb${c===q.color?' on':''}" data-col="${k}" style="background:${c}" aria-label="${PNAMES[k]}" title="${PNAMES[k]}"></button>`).join('')}</div>
-      <p class="muted small">${q.pts.length} points · ${fmtD(plen(q))}${s&&plan.meet?' · starts '+esc(fromMeet(s)):''}</p>`)+
+      <p class="muted small">${q.pts.length} points · ${fmtD(plen(q))}${s&&plan.meet?' · starts '+esc(fromMeet(s)):''}<br>Drag the white dots on the map to reshape the path.</p>`)+
     `<div class="acts">${s?`<a class="btn go" href="${navURL(s)}" target="_blank" rel="noopener">Directions to start</a>`:''}${isRO()?'':'<button data-pext>Add points</button><button data-pdel>Delete</button>'}<button data-list>All stands &amp; paths</button></div>`}
   if(kind==='edit'){const s=plan.stands[i];sel=i;drawPins();
     h=`<div class="sh"><h2><span class="num" style="display:inline-grid;vertical-align:middle">${i+1}</span> Stand</h2>${X}</div>
     <label for="eN">Name</label><input id="eN" value="${esc(s.name)}" placeholder="Creek ladder" maxlength="40">
     <div class="two"><div><label for="eH">Hunter</label><input id="eH" list="roster" value="${esc(s.hunter)}" placeholder="Open"><datalist id="roster">${names().map(x=>`<option value="${esc(x)}">`).join('')}</datalist></div>
     <div><label for="eO">Note</label><input id="eO" value="${esc(s.note)}" placeholder="Walk in from east" maxlength="80"></div></div>
-    <p class="muted small">${r5(s.lat)}, ${r5(s.lng)}${plan.meet?' · '+esc(fromMeet(s)):''}</p>
+    <p class="muted small">${r5(s.lat)}, ${r5(s.lng)}${plan.meet?' · '+esc(fromMeet(s)):''}<br>Drag the pin on the map to move it.</p>
     <div class="acts"><a class="btn go" href="${navURL(s)}" target="_blank" rel="noopener">Directions</a><button data-move>Move pin</button><button data-del>Delete</button><button data-list>All stands</button></div>`}
   if(kind==='hunt'){h=`<div class="sh"><h2>Hunt details</h2>${X}</div>
     <label for="hT">Hunt name</label><input id="hT" value="${esc(plan.title)}" maxlength="60">
