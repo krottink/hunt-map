@@ -28,6 +28,7 @@ label{display:block;font-size:14px;font-weight:600;color:var(--mute);margin:10px
 /* top bar */
 #top{position:fixed;left:0;right:0;top:0;z-index:1000;padding:calc(env(safe-area-inset-top) + 8px) 10px 8px;display:flex;gap:8px;align-items:center;background:linear-gradient(#000a,#0000)}
 #top button{background:#fffffff0;border:0;padding:8px 11px}
+#top button.av{width:40px;min-width:40px;padding:0;border-radius:50%;background:#2f3a24;color:#fff;font:700 18px Barlow,sans-serif;border:2px solid #fff}
 #top .hb{flex:1;justify-content:space-between;gap:8px;min-width:0;padding:6px 12px;text-align:left;font:700 21px/1.1 "Barlow Condensed",Barlow,sans-serif}
 #top .hb #ttl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}#top .hb i{font-style:normal;font-size:14px;color:var(--mute);flex:none}
 @media(max-width:400px){#top button{padding:8px 9px;font-size:15px}#top .hb{font-size:19px;padding:6px 10px}}
@@ -93,7 +94,7 @@ textarea{min-height:150px;font-size:15px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body>
 <div id="mapwrap"><div id="map"></div></div>
-<div id="top"><button id="bHunt" class="hb" aria-label="Hunts, details and stands"><span id="ttl">Hunt stand map</span><i aria-hidden="true">▼</i></button><button id="bInstall" class="go" hidden>Install</button><button id="bShare">Share</button></div>
+<div id="top"><button id="bHunt" class="hb" aria-label="Hunts, details and stands"><span id="ttl">Hunt stand map</span><i aria-hidden="true">▼</i></button><button id="bInstall" class="go" hidden>Install</button><button id="bShare">Share</button><button id="bAcct" hidden>Sign in</button></div>
 <div id="wind" hidden></div>
 <div id="bar"><button id="bMe" aria-label="Show my location" title="My location">◎</button><button id="bAdd">+ Stand</button><button id="bPath">+ Path</button><button id="bDeer">+ Deer</button><button id="bShot">+ Shot</button><div id="mode" hidden><span id="modeT"></span><button id="bUndo" hidden>Undo</button><button id="bDone">Done</button></div></div>
 <div id="sheet" role="dialog" aria-label="Details"></div>
@@ -182,7 +183,7 @@ const typing=()=>{const a=document.activeElement;return!!(a&&sheet&&/^(INPUT|TEX
 function getSynced(){try{return JSON.parse(localStorage.getItem('hunt-synced')||'{}')||{}}catch(e){return{}}}
 function putSynced(s){try{localStorage.setItem('hunt-synced',JSON.stringify(s))}catch(e){}}
 function cloudStatus(){if(!fbOn())return'Not set up yet. Add your Firebase settings to config.js to sync hunts between phones and browsers.';
-  if(!fb)return cloudInfo||'Connecting…';if(!fbUser)return cloudInfo||'Sign in with Google to keep your hunts on every phone and browser, and give hunters a live link.';
+  if(!fb)return cloudInfo||'Connecting…';if(!fbUser)return cloudInfo||'Tap Sign in at the top to keep your hunts on every phone and browser, share them, and give hunters a live link.';
   return`Signed in as ${fbUser.email||'you'} · ${cloudInfo||'syncing…'}`}
 function fbErr(e){const c=(e&&e.code)||'';return c==='auth/unauthorized-domain'?`Firebase doesn’t allow sign-in from ${location.hostname} yet. Add it under Authentication → Settings → Authorized domains.`:
   c==='permission-denied'||c==='firestore/permission-denied'?'The database rules are blocking this. Paste the rules from the setup steps and Publish.':
@@ -236,14 +237,14 @@ function onCloud(){if(!cOwned||!cShared)return;const before=JSON.stringify(getLi
 async function cloudStart(){if(!fbOn())return;try{await loadFirebase()}catch(e){cloudInfo='Couldn’t load cloud sync — no signal? Your hunts are safe on this phone.';return}
   if(liveId){watchLive();return}
   fb.auth.getRedirectResult().catch(e=>{cloudInfo=fbErr(e)});
-  fb.auth.onAuthStateChanged(u=>{fbUser=u;if(fbUnsub){fbUnsub();fbUnsub=null}if(fbUnsub2){fbUnsub2();fbUnsub2=null}cOwned=cShared=null;
+  fb.auth.onAuthStateChanged(u=>{fbUser=u;authKnown=true;if(fbUnsub){fbUnsub();fbUnsub=null}if(fbUnsub2){fbUnsub2();fbUnsub2=null}cOwned=cShared=null;
     if(u){cloudInfo='Syncing…';const em=myEmail(),fail=e=>{cloudInfo=fbErr(e);cloudUi()};
       fbUnsub=fb.db.collection('hunts').where('owner','==',u.uid).onSnapshot(snap=>{const c={};snap.forEach(d=>{const x=d.data();
           c[d.id]={updated:+x.updated||0,planJson:x.planJson,role:'owner',ownerEmail:em,editors:x.editors||[],viewers:x.viewers||[],updatedBy:x.updatedBy||''}});cOwned=c;onCloud()},fail);
       fbUnsub2=em?fb.db.collection('hunts').where('members','array-contains',em).onSnapshot(snap=>{const c={};snap.forEach(d=>{const x=d.data();if(x.owner===u.uid)return;
           c[d.id]={updated:+x.updated||0,planJson:x.planJson,role:(x.editors||[]).includes(em)?'editor':'viewer',ownerEmail:x.ownerEmail||'',editors:x.editors||[],viewers:x.viewers||[],updatedBy:x.updatedBy||''}});cShared=c;onCloud()},fail):(cShared={},null)}
     else{cloudInfo='';const l=getList().filter(x=>!x.role||x.role==='owner');putList(l);if(!l.find(x=>x.id===curId)){if(l[0]){setCur(l[0].id);plan=norm(l[0].plan)}else{setCur(rid());plan=blank()}head();drawPins()}}
-    head();if(sheet==='hunts'&&!typing())openSheet('hunts')})}
+    head();if(sheet==='acct')u?openSheet('acct'):closeSheet();if(sheet==='hunts'&&!typing())openSheet('hunts')})}
 
 /* ---------- helpers ---------- */
 const sName=(s,i)=>s.name.trim()||'Stand '+(i+1);
@@ -313,7 +314,7 @@ const GERR={RefererNotAllowedMapError:'This web address isn’t allowed by your 
   MissingKeyMapError:'No key reached Google. Paste it again in Hunt details.',
   ApiTargetBlockedMapError:'Your key’s API restrictions don’t include Maps JavaScript API. Edit the key and add it.',
   ExpiredKeyMapError:'This key has expired or was deleted. Make a new one in the Cloud console.'};
-let gerr='';const VER='Version 29';
+let gerr='';const VER='Version 30';
 function note(t){let n=$('#note');if(!n){n=document.createElement('div');n.id='note';n.style.cssText='position:fixed;z-index:1150;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 64px);max-width:520px;margin:auto;background:#fbfaf5;color:#16190f;border-left:7px solid #ff5a0a;border-radius:12px;padding:12px 14px;box-shadow:0 4px 18px #0008;font-size:15px';document.body.appendChild(n)}
   n.innerHTML=`<b>Google Maps didn’t work</b><div style="margin:4px 0 8px">${esc(t)}</div><div class="muted small" style="margin-bottom:8px">Showing the free Esri satellite map for now. ${esc(VER)}${gerr?' · Google’s code: '+esc(gerr):''} · page address: ${esc(location.protocol+'//'+location.host)}</div><button id="noteX">OK</button>`;
   $('#noteX').onclick=()=>n.remove()}
@@ -396,7 +397,10 @@ function setMode(m){mode=m;const on=m!=='idle';$('#mode').hidden=!on;$('#bAdd').
   $('#modeT').textContent=moving>=0?`Tap the new spot for #${moving+1}`:m==='meet'?'Tap the meeting spot':m==='shot'?'Tap where the deer was shot':m==='deer'?(dq&&dq.pts.length?`Deer path: ${dq.pts.length} point${dq.pts.length>1?'s':''} · ${fmtD(plen(dq))}`:'Tap where the deer came from'):m==='path'?(q&&q.pts.length?`Path: ${q.pts.length} point${q.pts.length>1?'s':''} · ${fmtD(plen(q))}`:'Tap where the walk starts'):`Tap to place stand #${plan.stands.length+1}`;
   if(on&&sheet)closeSheet();drawPins()}
 function commit(){save();drawPins();head();if(sheet==='list')openSheet('list');if(sheet==='share')openSheet('share')}
-function head(){$('#ttl').textContent=plan.title+(plan.date?' · '+fmtDate(plan.date):'');document.title=plan.title;
+let authKnown=false;
+function acctBtn(){const b=document.getElementById('bAcct');if(!b)return;if(view||!fbOn()||!authKnown){b.hidden=true;return}b.hidden=false;
+  if(fbUser){const e=fbUser.email||'?';b.textContent=e[0].toUpperCase();b.classList.add('av');b.setAttribute('aria-label','Account: '+e);b.title=e}else{b.textContent='Sign in';b.classList.remove('av');b.setAttribute('aria-label','Sign in with Google');b.title=''}}
+function head(){acctBtn();$('#ttl').textContent=plan.title+(plan.date?' · '+fmtDate(plan.date):'');document.title=plan.title;
   const w=$('#wind');w.hidden=!plan.wind;if(plan.wind)w.innerHTML=`<svg width="20" height="20" viewBox="-10 -10 20 20" style="transform:rotate(${(DIRS.indexOf(plan.wind)-1)*45+180}deg)"><path d="M0-8V7M-4 3L0 8 4 3" stroke="#9fd0ff" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg>Wind ${plan.wind}`;
   $('#bAdd').hidden=$('#bPath').hidden=$('#bDeer').hidden=$('#bShot').hidden=isRO()}
 const myName=()=>{try{return localStorage.getItem('hunt-me')||''}catch(e){return''}};
@@ -495,7 +499,9 @@ function openSheet(kind,i){const S=$('#sheet'),same=sheet===kind&&S.classList.co
     <p class="muted small" style="margin:14px 0 0">${fbUser?'Your hunts sync to your Google account on every phone and browser you sign in on.':'Hunts are saved on this phone, in this browser. Sign in below to sync them, or download a backup now and then.'}</p>
     <div class="acts"><button data-backup>Download backup</button><label class="btn" style="margin:0;color:var(--ink);font-size:16px">Restore backup<input type="file" id="rf" accept=".json,application/json" hidden></label></div>
     <label>Cloud sync</label><p class="muted small" id="cloudS" style="margin:0 0 6px">${esc(cloudStatus())}</p>
-    <div class="acts" style="margin-top:0">${fbOn()?(fbUser?'<button data-signout>Sign out</button>':'<button class="go" data-signin>Sign in with Google</button>'):''}</div>`}
+`}
+  if(kind==='acct'){h=`<div class="sh"><h2>Account</h2>${X}</div>`+(fbUser?`<p id="cloudS" style="margin:0;overflow-wrap:anywhere">${esc(cloudStatus())}</p>
+    <div class="acts"><button data-signout>Sign out</button><button data-hunts>Hunts</button></div>`:`<p class="muted">${esc(cloudStatus())}</p><div class="acts"><button class="go" data-signin>Sign in with Google</button></div>`)}
   if(kind==='copy'){const m=curMeta(),ed=[...(m.editors||[])],vw=[...(m.viewers||[])];if(m.role&&m.role!=='owner'&&m.ownerEmail)ed.push(m.ownerEmail);
     const ppl=[...new Set([...ed,...vw])].filter(x=>x&&x!==myEmail()).length,hn=names().length,cb=(id,label,n,dis)=>`<label class="ck"><input type="checkbox" id="${id}" ${dis?'disabled':'checked'}> <span>${label}${n!=null?` <span class="muted">(${n})</span>`:''}</span></label>`;
     h=`<div class="sh"><h2>Copy hunt</h2>${X}</div>
@@ -546,7 +552,7 @@ $('#sheet').addEventListener('click',e=>{const b=e.target.closest('button,[data-
     if(em===myEmail())return toast('That’s you — you already own this hunt');const m=curMeta();if((m.editors||[]).length+(m.viewers||[]).length>=20&&![...(m.editors||[]),...(m.viewers||[])].includes(em))return toast('20 people is the limit');
     return peopleChange((ed,vw)=>r==='editor'?[[...ed.filter(x=>x!==em),em],vw.filter(x=>x!==em)]:[ed.filter(x=>x!==em),[...vw.filter(x=>x!==em),em]],`Shared with ${em}`)}
   if(d.prm){if(b.textContent!=='Remove?'){b.textContent='Remove?';return}const em=d.prm;return peopleChange((ed,vw)=>[ed.filter(x=>x!==em),vw.filter(x=>x!==em)],`Stopped sharing with ${em}`)}
-  if('signin' in d)return cloudSignIn();if('signout' in d){fb&&fb.auth.signOut();toast('Signed out — your hunts stay on this phone');return}
+  if('signin' in d)return cloudSignIn();if('signout' in d){fb&&fb.auth.signOut();closeSheet();toast('Signed out — your hunts stay on this phone');return}
   if('new' in d)return newHunt(false);if('dup' in d)return openSheet('copy');
   if('docopy' in d){const c=id=>{const e=document.getElementById(id);return!!(e&&e.checked)};return newHunt(true,{title:($('#cT').value||'').trim(),hunters:c('cH'),stands:c('cS'),paths:c('cP'),people:c('cE'),deer:c('cD'),shots:c('cK')})}if('backup' in d)return backup();if('hunts' in d)return openSheet('hunts');
   if('min' in d)return setMin(!sheetMin);
@@ -585,7 +591,8 @@ $('#sheet').addEventListener('change',e=>{const t=e.target;
     if(t.id==='eHn'){save();drawPins();openSheet('edit',sel)}else if(t.id==='pHn'){save();drawPins();openSheet('pedit',psel)}else{save();drawPins()}return}
   const pr=e.target.dataset&&e.target.dataset.prole;if(pr){const r=e.target.value;peopleChange((ed,vw)=>r==='editor'?[[...ed.filter(x=>x!==pr),pr],vw.filter(x=>x!==pr)]:[ed.filter(x=>x!==pr),[...vw.filter(x=>x!==pr),pr]],r==='editor'?`${pr} can now edit`:`${pr} can now only view`);return}
   if(e.target.id==='hK')toast('Reload the page to switch to Google Maps')});
-$('#bHunt').onclick=()=>{const t=tabsFor();if(sheet&&t.includes(sheet))return closeSheet();openSheet(t.includes(lastTab)?lastTab:'list')};$('#bShare').onclick=()=>view?openSheet('mine'):openSheet('share');
+$('#bHunt').onclick=()=>{const t=tabsFor();if(sheet&&t.includes(sheet))return closeSheet();openSheet(t.includes(lastTab)?lastTab:'list')};$('#bAcct').onclick=()=>{if(!fbUser)return cloudSignIn();if(sheet==='acct')return closeSheet();openSheet('acct')};
+$('#bShare').onclick=()=>view?openSheet('mine'):openSheet('share');
 $('#bAdd').onclick=()=>{if(mode==='add'&&moving<0)return finishMode(true);if(mode!=='idle')finishMode(false);if(plan.stands.length>=MAX)return toast('20 stands is the limit');setMode('add')};
 $('#bPath').onclick=()=>{if(mode==='path')return finishMode(true);if(mode!=='idle')finishMode(false);if(plan.paths.length>=MAX)return toast('20 paths is the limit');const used=plan.paths.map(q=>q.color);
   plan.paths.push({name:'',hunter:'',color:PCOL.find(c=>!used.includes(c))||PCOL[plan.paths.length%PCOL.length],pts:[]});drawing=plan.paths.length-1;psel=-1;setMode('path')};
