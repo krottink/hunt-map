@@ -21,6 +21,7 @@ const GOOGLE_KEY = String((window.HUNT_CONFIG||{}).googleKey||'').trim();
 :root{--org:#ff5a0a;--ink:#16190f;--card:#fbfaf5;--line:#d3cfbd;--mute:#5d6152;--olive:#2f3a24}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
+button.danger{background:#b3261e;color:#fff;border-color:#b3261e}
 button.keep{flex:none;min-height:34px;padding:0 10px;border-radius:17px;font:600 13px Barlow,sans-serif;background:#2b2f27;color:#d9dccf;border:1px solid #555}button.keep.on{background:#ff5a0a;color:#fff;border-color:#ff5a0a}
 html,body{margin:0;height:100%;font:16px/1.45 Barlow,system-ui,sans-serif;color:var(--ink);background:#1b2116;overflow:hidden}
 #mapwrap{position:fixed;inset:0}#map{width:100%;height:100%}
@@ -132,7 +133,7 @@ textarea{min-height:150px;font-size:15px}
 {
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const MAX=20,DIRS=['','N','NE','E','SE','S','SW','W','NW'];
+const WFULL={N:'north',NE:'northeast',E:'east',SE:'southeast',S:'south',SW:'southwest',W:'west',NW:'northwest'};const MAX=20,DIRS=['','N','NE','E','SE','S','SW','W','NW'];
 const PCOL=['#ff3b30','#ffd60a','#30d5ff','#ff2dce','#7cff4f','#ffffff','#ff9500','#a78bff'],PNAMES=['Red','Yellow','Blue','Pink','Green','White','Orange','Purple'];
 const blank=()=>({title:'Our hunt',date:'',wind:'',meet:null,roster:[],stands:[],paths:[],deer:[],shots:[]});
 let plan=blank(),view=false,mode='idle',sel=-1,psel=-1,drawing=-1,dsel=-1,ddraw=-1,ssel=-1,moving=-1,sheet='',M=null,me=null,watch=null,delArm=-1;
@@ -305,12 +306,18 @@ function watchGroups(ids){ids=[...new Set(ids.filter(x=>/^[A-Za-z0-9]{10,}$/.tes
       ref.collection('members').onSnapshot(s=>{const m=[];s.forEach(d=>{const x=d.data()||{};m.push({uid:d.id,name:String(x.name||'').slice(0,40),email:String(x.email||'')})});const gs=getGroups();gs[g]={...(gs[g]||{}),members:m};putGroups(gs);grpChanged()},lost),
       ref.collection('hunts').onSnapshot(s=>{const c={};s.forEach(d=>{const x=d.data()||{};c[d.id]={updated:+x.updated||0,planJson:x.planJson,group:g,updatedBy:x.updatedBy||''}});cGroups[g]=c;onCloud()},lost)]});
   onCloud();grpChanged()}
-function grpChanged(){if(usersReady&&ensureActive()&&sheet&&!typing())openSheet(sheet);head();if(sheet&&['friends','group','hunts','list','acct','edit','pedit'].includes(sheet)&&!typing()&&!(sheet==='edit'||sheet==='pedit'))openSheet(sheet,sheet==='group'?gEdit:undefined)}
-function leftGroup(g,kicked){if(!myGroups.includes(g))return;const nm=gName(g),ids=myGroups.filter(x=>x!==g);
+function grpChanged(){if(sheet==='group'&&(!gEdit||leaving===gEdit||!myGroups.includes(gEdit))){openSheet('acct')}if(usersReady&&ensureActive()&&sheet&&!typing())openSheet(sheet);head();if(sheet&&['friends','group','hunts','list','acct','edit','pedit'].includes(sheet)&&!typing()&&!(sheet==='edit'||sheet==='pedit'))openSheet(sheet,sheet==='group'?gEdit:undefined)}
+let leaving='';
+async function deleteGroup(g){const db=fb.db,ref=db.collection('groups').doc(g),ms=await ref.collection('members').get();let others=0;ms.forEach(d=>{if(d.id!==fbUser.uid)others++});
+  if(others){toast('Someone else joined this group, so it was kept. You just left it.');return false}
+  const hs=await ref.collection('hunts').get(),ids=[];hs.forEach(d=>ids.push(d.id));
+  for(let k=0;k<ids.length;k+=400){const bt=db.batch();ids.slice(k,k+400).forEach(id=>bt.delete(ref.collection('hunts').doc(id)));await bt.commit()}
+  await ref.delete();await ref.collection('members').doc(fbUser.uid).delete();return true}
+function leftGroup(g,kicked){if(sheet==='group'&&(gEdit===g||!gEdit))openSheet('acct');if(gEdit===g)gEdit='';if(!myGroups.includes(g))return;const nm=gName(g),ids=myGroups.filter(x=>x!==g);
   if(fbUser)fb.db.collection('users').doc(fbUser.uid).set({groups:ids},{merge:true}).catch(()=>{});
   const wasActive=curGroup()===g,l=getList().filter(x=>x.group!==g);putList(l);
   if(!l.find(x=>x.id===curId)){if(l[0]){setCur(l[0].id);plan=norm(l[0].plan)}else{setCur(rid());plan=blank();save()}refresh(true)}
-  watchGroups(ids);if(wasActive){setGF('me');ensureActive();head()}if(kicked)toast(`You’re no longer in ${nm}`);if(sheet==='group'&&gEdit===g)openSheet('acct')}
+  watchGroups(ids);if(wasActive){setGF('me');ensureActive();head()}if(kicked&&leaving!==g)toast(`You’re no longer in ${nm}`);if(sheet==='acct')openSheet('acct')}
 function onCloud(){if(!usersReady||!cPersonal||myGroups.some(g=>!cGroups[g]))return;const cloud={},add=c=>{for(const id in c)if(!cloud[id]||c[id].updated>cloud[id].updated)cloud[id]=c[id]};
   add(cPersonal);myGroups.forEach(g=>add(cGroups[g]));const before=JSON.stringify(getList());reconcile(cloud);if(ensureActive()&&sheet&&!typing())openSheet(sheet);tryOpen();cloudInfo='Synced '+tstr();
   if(sheet==='hunts'&&!typing()&&JSON.stringify(getList())!==before)openSheet('hunts');else cloudUi()}
@@ -429,7 +436,7 @@ const GERR={RefererNotAllowedMapError:'This web address isn’t allowed by your 
   MissingKeyMapError:'No key reached Google. Paste it again in Hunt details.',
   ApiTargetBlockedMapError:'Your key’s API restrictions don’t include Maps JavaScript API. Edit the key and add it.',
   ExpiredKeyMapError:'This key has expired or was deleted. Make a new one in the Cloud console.'};
-let gerr='';const VER='Version 47';
+let gerr='';const VER='Version 50';
 function note(t){let n=$('#note');if(!n){n=document.createElement('div');n.id='note';n.style.cssText='position:fixed;z-index:1150;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 64px);max-width:520px;margin:auto;background:#fbfaf5;color:#16190f;border-left:7px solid #ff5a0a;border-radius:12px;padding:12px 14px;box-shadow:0 4px 18px #0008;font-size:15px';document.body.appendChild(n)}
   n.innerHTML=`<b>Google Maps didn’t work</b><div style="margin:4px 0 8px">${esc(t)}</div><div class="muted small" style="margin-bottom:8px">Showing the free Esri satellite map for now. ${esc(VER)}${gerr?' · Google’s code: '+esc(gerr):''} · page address: ${esc(location.protocol+'//'+location.host)}</div><button id="noteX">OK</button>`;
   $('#noteX').onclick=()=>n.remove()}
@@ -516,7 +523,7 @@ let authKnown=false;
 function acctBtn(){const b=document.getElementById('bAcct');if(!b)return;if(view||!fbOn()||!authKnown){b.hidden=true;return}b.hidden=false;
   if(fbUser){const e=fbUser.email||'?';b.textContent=e[0].toUpperCase();b.classList.add('av');b.setAttribute('aria-label','Groups — signed in as '+e);b.title=e}else{b.textContent='Sign in';b.classList.remove('av');b.setAttribute('aria-label','Sign in with Google');b.title=''}}
 function head(){acctBtn();$('#ttl').textContent=plan.title+(plan.date?' · '+fmtDate(plan.date):'');document.title=plan.title;
-  const w=$('#wind');w.hidden=!plan.wind;if(plan.wind)w.innerHTML=`<svg width="20" height="20" viewBox="-10 -10 20 20" style="transform:rotate(${(DIRS.indexOf(plan.wind)-1)*45+180}deg)"><path d="M0-8V7M-4 3L0 8 4 3" stroke="#9fd0ff" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg>Wind ${plan.wind}`;
+  const w=$('#wind');w.hidden=!plan.wind;if(plan.wind)w.innerHTML=`<svg width="20" height="20" viewBox="-10 -10 20 20" style="transform:rotate(${(DIRS.indexOf(plan.wind)-1)*45}deg)"><path d="M0-8V7M-4 3L0 8 4 3" stroke="#9fd0ff" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg>Wind from ${WFULL[plan.wind]||plan.wind}`;w.setAttribute('aria-label',`Wind from the ${WFULL[plan.wind]||plan.wind}`);
   $('#bAdd').hidden=$('#bPath').hidden=$('#bDeer').hidden=$('#bShot').hidden=isRO()}
 const myName=()=>{try{return localStorage.getItem('hunt-me')||''}catch(e){return''}};
 
@@ -530,7 +537,8 @@ function groupHTML(g){const x=getGroups()[g];if(!x)return'<p class="muted">That 
   <div class="acts" style="margin-top:6px"><button class="go" data-copy="gl">Copy invite link</button>${navigator.share?'<button data-gshare>Share…</button>':''}<button data-grot>New invite link</button></div>
   <label>People in this group (${m.length})</label><p class="muted small" style="margin:0 0 6px">The Google accounts that joined with the invite link. They can sign in and edit. This list is separate from the Hunters names.</p>`+m.map(y=>`<div class="row" style="cursor:default"><div class="t"><b style="overflow-wrap:anywhere">${esc(y.name||y.email||'Member')}${y.uid===me?' (you)':''}</b><span class="muted small" style="overflow-wrap:anywhere">${esc(y.email)}</span></div>${y.uid===me?'':`<button data-gkick="${esc(y.uid)}" aria-label="Remove ${esc(y.name||y.email)} from the group">✕</button>`}</div>`).join('')+
   `<p class="muted small">Removing someone takes away their access. They could rejoin with the old link, so tap <b>New invite link</b> too.</p>
-  <div class="acts"><button data-gleave>Leave group</button></div>`}
+  ${m.length<=1?`<div class="warn">You’re the only one in this group. Leaving deletes the group, its hunters and all ${plural(getList().filter(y=>y.group===g).length,'hunt','hunts')} for good. Map links to its hunts stop working.</div>`:''}
+  <div class="acts"><button data-gleave${m.length<=1?' class="danger"':''}>${m.length<=1?'Leave and delete group':'Leave group'}</button></div>`}
 function acctGroupsHTML(){const gs=getGroups(),ids=myGroups.filter(g=>gs[g]),cg=curGroup();
   return`<label for="aG">Hunt group</label><select id="aG"><option value="me"${cg?'':' selected'}>Just me</option>${ids.map(g=>`<option value="${esc(g)}"${g===cg?' selected':''}>${esc(gs[g].name)}</option>`).join('')}</select>
   <p class="muted small" style="margin:4px 0 0">${cg?`Hunts, Details, Stands and Hunters all show <b>${esc(gName(cg))}</b>. Everyone in it can edit its hunts and hunters.`:'Hunts and hunters only you can see.'}</p>
@@ -696,8 +704,9 @@ $('#sheet').addEventListener('click',e=>{const b=e.target.closest('button,[data-
   if('grot' in d){if(b.textContent!=='Tap again for a new link'){b.textContent='Tap again for a new link';return}fb.db.collection('groups').doc(gEdit).update({code:rid(),updated:Date.now()}).then(()=>toast('New invite link made. The old one no longer works.')).catch(e=>toast(fbErr(e)));return}
   if(d.gkick){if(b.textContent!=='Remove?'){b.textContent='Remove?';return}const g=gEdit,x=((getGroups()[g]||{}).members||[]).find(y=>y.uid===d.gkick)||{};
     fb.db.collection('groups').doc(g).collection('members').doc(d.gkick).delete().then(()=>toast(`${x.name||x.email||'They'} can no longer see this group`)).catch(e=>toast(fbErr(e)));return}
-  if('gleave' in d){if(b.textContent!=='Tap again to leave'){b.textContent='Tap again to leave';return}const g=gEdit;
-    fb.db.collection('groups').doc(g).collection('members').doc(fbUser.uid).delete().then(()=>{toast(`You left ${gName(g)}`);leftGroup(g,false);openSheet('acct')}).catch(e=>toast(fbErr(e)));return}
+  if('gleave' in d){const last=b.classList.contains('danger'),ask=last?'Tap again to delete everything':'Tap again to leave';if(b.textContent!==ask){b.textContent=ask;return}const g=gEdit;
+    const nm=gName(g);leaving=g;gEdit='';openSheet('acct');toast(last?`Deleting ${nm}…`:`Leaving ${nm}…`);
+    (last?deleteGroup(g):Promise.resolve(false)).then(gone=>gone?null:fb.db.collection('groups').doc(g).collection('members').doc(fbUser.uid).delete()).then(()=>{try{leftGroup(g,false)}catch(x){}toast(last?`${nm} and its hunts were deleted`:`You left ${nm}`)}).catch(e=>toast(fbErr(e))).finally(()=>{leaving='';if(sheet==='group')openSheet('acct')});return}
   if('noios' in d){try{localStorage.setItem('hunt-noios','1')}catch(x){}$('#bInstall').hidden=true;closeSheet();toast('You can still install from Safari’s Share menu anytime');return}
   if('fsave' in d){const n=($('#fN').value||'').trim().slice(0,40);if(!n)return toast('Enter a name');
     let f=getFriends();const was=fEdit>=0?f[fEdit]:null;if(was)f.splice(fEdit,1);if(f.some(x=>x.name.toLowerCase()===n.toLowerCase()))return toast(`${n} is already on the list`);
