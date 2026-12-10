@@ -39,7 +39,7 @@ label{display:block;font-size:14px;font-weight:600;color:var(--mute);margin:10px
 @media(max-width:400px){#top button{padding:8px 9px;font-size:15px}#top .hb{font-size:19px;padding:6px 10px}}
 @media(max-width:360px){#top{gap:5px}#top button{padding:8px 7px;font-size:14px}#top .hb{font-size:18px}}
 .tabs{display:flex;gap:6px;align-items:center;position:sticky;top:-14px;z-index:2;background:var(--card);margin:-14px -16px 8px;padding:14px 16px 10px;border-bottom:1px solid var(--line)}
-.tabs [data-tab]{flex:1;min-height:42px;padding:8px 6px}.tabs [data-tab].on{background:#16190f;color:#fff;border-color:#16190f}.tabs [data-x]{flex:none}
+.tabs [data-tab]{flex:1;min-height:42px;padding:8px 6px}.tabs [data-tab].on{background:#16190f;color:#fff;border-color:#16190f}.tabs [data-x]{flex:none}.tabs .back{flex:none;min-height:42px;padding:0 10px;font-weight:700}
 #wind{position:fixed;z-index:1000;right:10px;top:calc(env(safe-area-inset-top) + 64px);background:#000b;color:#9fd0ff;border-radius:10px;padding:6px 10px;font-weight:600;display:flex;gap:6px;align-items:center}
 /* bottom */
 #bar{position:fixed;z-index:1000;left:0;right:0;bottom:0;padding:10px 10px calc(env(safe-area-inset-bottom) + 12px);display:flex;gap:8px;justify-content:center;flex-wrap:wrap;pointer-events:none}
@@ -427,7 +427,7 @@ const GERR={RefererNotAllowedMapError:'This web address isn’t allowed by your 
   MissingKeyMapError:'No key reached Google. Paste it again in Hunt details.',
   ApiTargetBlockedMapError:'Your key’s API restrictions don’t include Maps JavaScript API. Edit the key and add it.',
   ExpiredKeyMapError:'This key has expired or was deleted. Make a new one in the Cloud console.'};
-let gerr='';const VER='Version 45';
+let gerr='';const VER='Version 46';
 function note(t){let n=$('#note');if(!n){n=document.createElement('div');n.id='note';n.style.cssText='position:fixed;z-index:1150;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 64px);max-width:520px;margin:auto;background:#fbfaf5;color:#16190f;border-left:7px solid #ff5a0a;border-radius:12px;padding:12px 14px;box-shadow:0 4px 18px #0008;font-size:15px';document.body.appendChild(n)}
   n.innerHTML=`<b>Google Maps didn’t work</b><div style="margin:4px 0 8px">${esc(t)}</div><div class="muted small" style="margin-bottom:8px">Showing the free Esri satellite map for now. ${esc(VER)}${gerr?' · Google’s code: '+esc(gerr):''} · page address: ${esc(location.protocol+'//'+location.host)}</div><button id="noteX">OK</button>`;
   $('#noteX').onclick=()=>n.remove()}
@@ -650,7 +650,8 @@ function openSheet(kind,i){if(kind==='hunt')kind='list';const S=$('#sheet'),same
       <div class="acts">${st?`<a class="btn go" href="${navURL(st)}" target="_blank" rel="noopener">Directions to start</a>`:''}<button data-pgo="${pk}">Show path</button></div>`}).join('')+
     `<div class="acts"><button data-list>All stands</button><button data-copyplan>Edit my own copy</button></div>`}
   const tb=tabsFor(kind);if(tb.length>1&&tb.includes(kind)){if(tb.includes('hunts'))lastTab=kind;
-    h=`<div class="tabs" role="tablist">${tb.map(t=>`<button role="tab" data-tab="${t}" class="${t===kind?'on':''}" aria-selected="${t===kind}">${TABN[t]}</button>`).join('')}${X}</div>`+h.replace(X,'')}
+    const bk=tb.includes('group')&&h.includes('<button class="back" data-acct aria-label="Back to groups">‹ Groups</button>');if(bk)h=h.replace('<button class="back" data-acct aria-label="Back to groups">‹ Groups</button>','');
+    h=`<div class="tabs" role="tablist">${bk?'<button class="back" data-acct aria-label="Back to groups">‹ Groups</button>':''}${tb.map(t=>`<button role="tab" data-tab="${t}" class="${t===kind?'on':''}" aria-selected="${t===kind}">${TABN[t]}</button>`).join('')}${X}</div>`+h.replace(X,'')}
   if(kind==='edit'||kind==='pedit'||kind==='dedit'||kind==='sedit')h=h.replace(X,`<span class="end"><button data-min aria-label="${sheetMin?'Expand panel':'Minimize panel'}">${sheetMin?'▴':'▾'}</button>${X}</span>`);
   S.innerHTML=h;S.classList.add('open');S.scrollTop=sheetMin?0:keep}
 function groupText(){const o=[plan.title+(plan.date?' — '+fmtDate(plan.date):'')];if(plan.meet)o.push('Meet: '+pinURL(plan.meet));if(plan.wind)o.push('Wind from '+plan.wind);o.push('');
