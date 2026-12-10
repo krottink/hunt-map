@@ -21,6 +21,7 @@ const GOOGLE_KEY = String((window.HUNT_CONFIG||{}).googleKey||'').trim();
 :root{--org:#ff5a0a;--ink:#16190f;--card:#fbfaf5;--line:#d3cfbd;--mute:#5d6152;--olive:#2f3a24}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
+button.keep{flex:none;min-height:34px;padding:0 10px;border-radius:17px;font:600 13px Barlow,sans-serif;background:#2b2f27;color:#d9dccf;border:1px solid #555}button.keep.on{background:#ff5a0a;color:#fff;border-color:#ff5a0a}
 html,body{margin:0;height:100%;font:16px/1.45 Barlow,system-ui,sans-serif;color:var(--ink);background:#1b2116;overflow:hidden}
 #mapwrap{position:fixed;inset:0}#map{width:100%;height:100%}
 h1,h2{font-family:"Barlow Condensed",Barlow,sans-serif;margin:0;line-height:1.05}
@@ -171,6 +172,13 @@ function mergeFriends(a,b){const out=[...a];b.forEach(x=>{if(!x||!(x.name||x.ema
   if(i<0)out.push(x);else out[i]={name:out[i].name||x.name,email:out[i].email||x.email,avail:out[i].avail!==false}});return out}
 function addFriend(name,email){const f=getFriends(),m=mergeFriends(f,[{name,email}]);if(JSON.stringify(m)!==JSON.stringify(f))putFriends(m)}
 const friendName=em=>{const f=getFriends().find(x=>x.email===String(em||'').toLowerCase());return f&&f.name?f.name:''};
+/* people with an email on the active hunt who aren't on my Hunters list: shown for this hunt only, unless I keep them */
+function huntOnly(){const m=curMeta(),me=myEmail(),mine=new Set(getFriends().map(x=>x.email).filter(Boolean)),nm=m.names||{},out=[],seen=new Set();
+  if(!m.role||m.role==='owner'&&!(m.editors||[]).length)return out;
+  [[m.ownerName||'',m.ownerEmail],...[...(m.editors||[]),...(m.viewers||[])].map(e=>[nm[e]||friendName(e)||'',e])].forEach(([n,e])=>{e=String(e||'').toLowerCase();if(!e||e===me||mine.has(e)||seen.has(e))return;seen.add(e);out.push({name:String(n).trim().slice(0,40),email:e})});
+  return out.sort((a,b)=>(a.name||a.email).toLowerCase().localeCompare((b.name||b.email).toLowerCase()))}
+function keepHunter(name,email){email=String(email||'').toLowerCase();putRemoved(getRemoved().filter(k=>k!=='e:'+email&&k!=='n:'+String(name).toLowerCase()));addFriend(name,email)}
+function unkeepHunter(i){const f=getFriends(),x=f[i];if(!x)return null;f.splice(i,1);putFriends(f);putRemoved([...getRemoved(),...(x.email?['e:'+x.email]:[]),...(x.name?['n:'+x.name.toLowerCase()]:[])]);return x}
 /* hunter dropdowns: this hunt's hunters first, then friends not yet on it */
 /* names typed into older hunts' hunter lists move onto the Hunters tab */
 function migrateRoster(){const f=getFriends(),have=new Set(f.map(x=>x.name.toLowerCase())),add=plan.roster.filter(x=>x&&!have.has(x.toLowerCase()));if(add.length)putFriends(mergeFriends(f,add.map(n=>({name:n,email:''}))))}
@@ -178,7 +186,8 @@ const availNames=()=>[...new Set(getFriends().filter(f=>f.avail!==false&&f.name)
 const unavailSet=()=>new Set(getFriends().filter(f=>f.avail===false&&f.name).map(f=>f.name.toLowerCase()));
 function hunterOptions(cur){const placed=[...new Set([...plan.stands,...plan.paths].map(s=>s.hunter.trim()).filter(Boolean))],un=unavailSet(),seen=new Set(placed.map(x=>x.toLowerCase()));
   const avail=availNames().filter(x=>{const k=x.toLowerCase();if(seen.has(k))return false;seen.add(k);return true}).sort((a,b)=>a.localeCompare(b)),o=x=>`<option value="${esc(x)}"${x===cur?' selected':''}>${esc(x)}${un.has(x.toLowerCase())?' (unavailable)':''}</option>`;
-  return`<option value="">— Open —</option>${placed.length?`<optgroup label="On this hunt">${placed.map(o).join('')}</optgroup>`:''}${avail.length?`<optgroup label="Available hunters">${avail.map(o).join('')}</optgroup>`:''}<option value="__new">New name…</option>`}
+  const ho=huntOnly().map(x=>x.name||x.email).filter(x=>{const k=x.toLowerCase();if(seen.has(k))return false;seen.add(k);return true});
+  return`<option value="">— Open —</option>${placed.length?`<optgroup label="On this hunt">${placed.map(o).join('')}</optgroup>`:''}${ho.length?`<optgroup label="From this hunt (not on your list)">${ho.map(o).join('')}</optgroup>`:''}${avail.length?`<optgroup label="Available hunters">${avail.map(o).join('')}</optgroup>`:''}<option value="__new">New name…</option>`}
 /* email invite: opens the phone's mail app with the invite written */
 function inviteEmail(em,role){const link=location.origin+location.pathname+'#open='+curId,who=friendName(em),me=(fbUser&&(fbUser.displayName||fbUser.email))||'A friend';
   const body=`${who?'Hi '+who+',\n\n':''}${me} shared the hunt "${plan.title}"${plan.date?' ('+fmtDate(plan.date)+')':''} with you on Stand Map${role==='editor'?', and you can edit it':''}.\n\n1. Open ${link}\n2. Tap Sign in at the top and use this Google account: ${em}\n3. The hunt opens, and it stays under Hunts.\n\nTip: tap Install in Stand Map to put it on your home screen.`;
@@ -295,7 +304,8 @@ async function loadUserDoc(){const u=fbUser;if(!u)return;const ref=fb.db.collect
   if(fbUser!==u)return;myPubId=/^[0-9a-f]{20,}$/.test(d.pubId||'')?d.pubId:'';const merged=getFollows();(Array.isArray(d.follows)?d.follows:[]).forEach(x=>{if(x&&/^[0-9a-f]{20,}$/.test(x.id)&&!merged.some(y=>y.id===x.id))merged.push({id:x.id})});
   const upd={};if(!myPubId){myPubId=rid();upd.pubId=myPubId}if(JSON.stringify(merged)!==JSON.stringify(d.follows||[]))upd.follows=merged;
   if(Array.isArray(d.removed)){const rr=[...new Set([...getRemoved(),...d.removed.map(String)])];putRemoved(rr,false);if(rr.length!==d.removed.length)upd.removed=rr}
-  const fr=putFriends(mergeFriends(getFriends(),Array.isArray(d.friends)?d.friends:[]),false);if(JSON.stringify(fr)!==JSON.stringify(d.friends||[]))upd.friends=fr;if(sheet==='friends')openSheet('friends');
+  const rmv=new Set(getRemoved()),notGone=x=>!((x.email&&rmv.has('e:'+String(x.email).toLowerCase()))||(x.name&&rmv.has('n:'+String(x.name).trim().toLowerCase())));
+  const fr=putFriends(mergeFriends(getFriends().filter(notGone),(Array.isArray(d.friends)?d.friends:[]).filter(notGone)),false);if(JSON.stringify(fr)!==JSON.stringify(d.friends||[]))upd.friends=fr;if(sheet==='friends')openSheet('friends');
   if(Object.keys(upd).length)ref.set(upd,{merge:true}).catch(()=>{});putFollows(merged);pubLast='';syncPub();watchFollows();if(sheet==='acct'||sheet==='share'||sheet==='hunt')openSheet(sheet)}
 function saveFollows(f){putFollows(f);if(fbUser)fb.db.collection('users').doc(fbUser.uid).set({follows:f},{merge:true}).catch(()=>{});watchFollows()}
 const hunterEmails=()=>{const me=myEmail();return[...new Set(getFriends().map(f=>f.email).filter(e=>e&&e!==me))]};
@@ -329,16 +339,7 @@ function doJoin(id){if(id===myPubId)return toast('That’s your own public link'
     toast(`You’re following ${d.ownerEmail||'their'} public hunts${fbUser?'':' — sign in to keep them on all your devices'}`);setTimeout(()=>openSheet('hunts'),600)}).catch(()=>toast('Couldn’t open that public link — check your signal'))}
 function getRemoved(){try{const r=JSON.parse(localStorage.getItem('hunt-removed')||'[]');return Array.isArray(r)?r.map(String):[]}catch(e){return[]}}
 function putRemoved(r,sync=true){r=[...new Set(r)].slice(-500);try{localStorage.setItem('hunt-removed',JSON.stringify(r))}catch(e){}if(sync&&fbUser&&fb)fb.db.collection('users').doc(fbUser.uid).set({removed:r},{merge:true}).catch(()=>{})}
-/* people and hunter names on hunts shared with me join my Hunters list (unless I deleted them) */
-function absorbHunters(){const me=myEmail(),rm=new Set(getRemoved()),add=[];
-  for(const id in cShared){const c=cShared[id],nm=c.names||{};
-    [[c.ownerName||'',c.ownerEmail],...[...(c.editors||[]),...(c.viewers||[])].map(e=>[nm[e]||'',e])].forEach(([n,e])=>{e=String(e||'').toLowerCase();if(!e||e===me||rm.has('e:'+e)||(n&&rm.has('n:'+n.toLowerCase())))return;add.push({name:String(n).slice(0,40),email:e})});
-    let p=null;try{p=norm(JSON.parse(c.planJson||'{}'))}catch(x){}
-    if(p)[...p.stands,...p.paths].map(s=>s.hunter.trim()).filter(Boolean).forEach(n=>{if(!rm.has('n:'+n.toLowerCase()))add.push({name:n.slice(0,40),email:''})})}
-  if(!add.length)return;const f=getFriends(),have=new Set(f.map(x=>x.name.toLowerCase()).filter(Boolean)),hasE=new Set(f.map(x=>x.email).filter(Boolean));
-  const fresh=add.filter(x=>x.email?!hasE.has(x.email)||(x.name&&!f.find(y=>y.email===x.email).name):!have.has(x.name.toLowerCase()));if(!fresh.length)return;
-  const m=mergeFriends(f,fresh);if(JSON.stringify(m)===JSON.stringify(f))return;const n=m.length-f.length;putFriends(m);if(n>0)toast(`Added ${plural(n,'hunter','hunters')} from hunts shared with you`);if(sheet==='friends'&&!typing())openSheet('friends')}
-function onCloud(){if(!cOwned||!cShared)return;const before=JSON.stringify(getList());reconcile({...cPublic,...cShared,...cOwned});syncPub();absorbHunters();syncViewers();tryOpen();cloudInfo='Synced '+tstr();
+function onCloud(){if(!cOwned||!cShared)return;const before=JSON.stringify(getList());reconcile({...cPublic,...cShared,...cOwned});syncPub();syncViewers();if(sheet==='friends'&&!typing())openSheet('friends');tryOpen();cloudInfo='Synced '+tstr();
   if(sheet==='hunts'&&!typing()&&JSON.stringify(getList())!==before)openSheet('hunts');else cloudUi()}
 /* sign-in page: required for the app itself; hunters' map links (#h, #p) stay open */
 const wasIn=()=>{try{return localStorage.getItem('hunt-auth')==='1'}catch(e){return false}};
@@ -428,7 +429,7 @@ const GERR={RefererNotAllowedMapError:'This web address isn’t allowed by your 
   MissingKeyMapError:'No key reached Google. Paste it again in Hunt details.',
   ApiTargetBlockedMapError:'Your key’s API restrictions don’t include Maps JavaScript API. Edit the key and add it.',
   ExpiredKeyMapError:'This key has expired or was deleted. Make a new one in the Cloud console.'};
-let gerr='';const VER='Version 37';
+let gerr='';const VER='Version 38';
 function note(t){let n=$('#note');if(!n){n=document.createElement('div');n.id='note';n.style.cssText='position:fixed;z-index:1150;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 64px);max-width:520px;margin:auto;background:#fbfaf5;color:#16190f;border-left:7px solid #ff5a0a;border-radius:12px;padding:12px 14px;box-shadow:0 4px 18px #0008;font-size:15px';document.body.appendChild(n)}
   n.innerHTML=`<b>Google Maps didn’t work</b><div style="margin:4px 0 8px">${esc(t)}</div><div class="muted small" style="margin-bottom:8px">Showing the free Esri satellite map for now. ${esc(VER)}${gerr?' · Google’s code: '+esc(gerr):''} · page address: ${esc(location.protocol+'//'+location.host)}</div><button id="noteX">OK</button>`;
   $('#noteX').onclick=()=>n.remove()}
@@ -621,7 +622,8 @@ function openSheet(kind,i){const S=$('#sheet'),same=sheet===kind&&S.classList.co
 `}
   if(kind==='friends'){const f=getFriends(),own=!isRO()&&(!curMeta().role||curMeta().role==='owner')&&fbUser,ed=fEdit>=0?f[fEdit]:null;
     const na=f.filter(x=>x.avail!==false).length;h=`<div class="sh"><h2>Hunters (${na} of ${f.length} available)</h2>${X}</div><p class="muted small" style="margin:0 0 6px">Everyone here with a Google email can view all your hunts. Check the hunters who are available: only checked hunters show up when you assign stands and paths, and unchecking someone doesn’t take them off hunts they’re already on.${fbUser?' Saved to your account.':''}</p>`+
-      (f.length?f.map((x,i)=>`<div class="row" style="cursor:default"><input type="checkbox" class="av" data-favail="${i}" ${x.avail!==false?'checked':''} aria-label="${esc(x.name||x.email)} available" style="width:26px;height:26px;min-height:26px;flex:none;accent-color:#ff5a0a"><div class="t"${x.avail===false?' style="opacity:.55"':''}><b>${esc(x.name||x.email)}</b><span class="muted small" style="overflow-wrap:anywhere">${esc(x.email||'No email')}</span></div><button data-fedit="${i}" aria-label="Edit ${esc(x.name||x.email)}">✎</button></div>`).join(''):'<p class="muted">No hunters yet. Add the people you hunt with below.</p>')+
+      (f.length?f.map((x,i)=>`<div class="row" style="cursor:default"><input type="checkbox" class="av" data-favail="${i}" ${x.avail!==false?'checked':''} aria-label="${esc(x.name||x.email)} available" style="width:26px;height:26px;min-height:26px;flex:none;accent-color:#ff5a0a"><div class="t"${x.avail===false?' style="opacity:.55"':''}><b>${esc(x.name||x.email)}</b><span class="muted small" style="overflow-wrap:anywhere">${esc(x.email||'No email')}</span></div><button class="keep on" data-funkeep="${i}" aria-label="Keep ${esc(x.name||x.email)} on your list (tap to make hunt only)">Kept</button><button data-fedit="${i}" aria-label="Edit ${esc(x.name||x.email)}">✎</button></div>`).join(''):'<p class="muted">No hunters yet. Add the people you hunt with below.</p>')+
+      (()=>{const ho=huntOnly();return ho.length?`<label>On this hunt, not on your list (${ho.length})</label><p class="muted small" style="margin:0 0 6px">These people are on “${esc(plan.title||'this hunt')}”. They show up only while this hunt is open. Tap <b>Keep</b> to add someone to your list.</p>`+ho.map(x=>`<div class="row" style="cursor:default"><div class="t"><b>${esc(x.name||x.email)}</b><span class="muted small" style="overflow-wrap:anywhere">${esc(x.email)}</span></div><button class="keep" data-fkeep="${esc(x.email)}" data-fkname="${esc(x.name)}" aria-label="Keep ${esc(x.name||x.email)} on your list">Hunt only · Keep</button></div>`).join(''):''})()+
       `<label>${ed?'Edit hunter':'Add a hunter'}</label><div class="two"><input id="fN" placeholder="Name" maxlength="40" value="${esc(ed?ed.name:'')}" aria-label="Name"><input id="fE" type="email" inputmode="email" autocapitalize="off" spellcheck="false" placeholder="Google email (optional)" maxlength="80" value="${esc(ed?ed.email:'')}" aria-label="Email"></div>
       <div class="acts" style="margin-top:8px"><button class="go" data-fsave>${ed?'Save':'Add hunter'}</button>${ed?'<button data-fcancel>Cancel</button><button data-fdel>Delete</button>':''}</div>`}
   if(kind==='ios'){const share='<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" style="vertical-align:-5px"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5M5 11v9h14v-9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -690,6 +692,8 @@ $('#sheet').addEventListener('click',e=>{const b=e.target.closest('button,[data-
   if('noios' in d){try{localStorage.setItem('hunt-noios','1')}catch(x){}$('#bInstall').hidden=true;closeSheet();toast('You can still install from Safari’s Share menu anytime');return}
   if('fsave' in d){const n=($('#fN').value||'').trim().slice(0,40),em=($('#fE').value||'').trim().toLowerCase().slice(0,80);if(!n&&!em)return toast('Enter a name or an email');if(em&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em))return toast('Enter a full email address');
     let f=getFriends();if(fEdit>=0&&f[fEdit])f.splice(fEdit,1);if(em&&f.some(x=>x.email===em))f=f.filter(x=>x.email!==em);const was=fEdit>=0&&getFriends()[fEdit];f.push({name:n,email:em,avail:was?was.avail!==false:true});{const r=getRemoved().filter(k=>k!=='e:'+em&&k!=='n:'+n.toLowerCase());putRemoved(r)}putFriends(f);toast(fEdit>=0?'Hunter saved':`Added ${n||em}`);fEdit=-1;return openSheet('friends')}
+  if(d.fkeep!=null){keepHunter(d.fkname||'',d.fkeep);toast(`${d.fkname||d.fkeep} is on your Hunters list`);return openSheet('friends')}
+  if(d.funkeep!=null){if(!b.dataset.sure){const f0=getFriends()[+d.funkeep],on=f0&&f0.email&&(curMeta().ownerEmail===f0.email||(curMeta().editors||[]).concat(curMeta().viewers||[]).includes(f0.email))&&curMeta().role&&curMeta().role!=='owner';b.dataset.sure='1';b.textContent=on?'Make hunt only?':'Remove from list?';b.classList.remove('on');return}const x=unkeepHunter(+d.funkeep);fEdit=-1;if(x){const still=huntOnly().some(y=>x.email&&y.email===x.email);toast(still?`${x.name||x.email} is hunt only now`:`${x.name||x.email} removed from your list`)}return openSheet('friends')}
   if(d.fedit!=null){fEdit=+d.fedit;openSheet('friends');const n=$('#fN');if(n){n.focus();n.scrollIntoView({block:'center'})}return}
   if('fcancel' in d){fEdit=-1;return openSheet('friends')}
   if('fdel' in d){if(b.textContent!=='Tap again to delete'){b.textContent='Tap again to delete';return}const f=getFriends(),gone=f[fEdit];f.splice(fEdit,1);putFriends(f);if(gone)putRemoved([...getRemoved(),...(gone.email?['e:'+gone.email]:[]),...(gone.name?['n:'+gone.name.toLowerCase()]:[])]);fEdit=-1;toast('Hunter removed');return openSheet('friends')}
