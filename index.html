@@ -54,6 +54,7 @@ label{display:block;font-size:14px;font-weight:600;color:var(--mute);margin:10px
 .ck{display:flex;gap:12px;align-items:center;color:var(--ink);font-size:16px;font-weight:500;margin:4px 0;min-height:44px;cursor:pointer}.ck input{width:24px;height:24px;min-height:24px;flex:none;accent-color:#ff5a0a}.ck input:disabled+span{opacity:.5}
 @media(min-width:760px){#sheet{left:auto;right:12px;bottom:12px;top:auto;width:400px;border-radius:18px;max-height:75vh}}
 .sh{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px}
+.sh .lock{min-height:40px;min-width:44px;padding:0 8px;font-size:18px}.sh .lock.on{background:#ff5a0a;border-color:#ff5a0a}
 .sh .back{flex:none;min-height:40px;padding:0 12px;font-weight:700}.sh h2.mid{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sh h2{font-size:28px}
 .row{display:flex;gap:10px;align-items:center;padding:10px 4px;border-bottom:1px solid var(--line);cursor:pointer}
@@ -147,7 +148,7 @@ function dec(t){const a=JSON.parse(decodeURIComponent(escape(atob(t.replace(/-/g
     shots:(a[8]||[]).map(s=>({lat:s[0],lng:s[1],kind:s[2]?'buck':'doe',hunter:s[3],points:s[4],note:s[5]}))})}
 function norm(p){p=p||{};const n=v=>isFinite(+v)?+v:0;return{title:String(p.title||'Our hunt').slice(0,60),date:String(p.date||''),wind:DIRS.includes(p.wind)?p.wind:'',
   meet:null,roster:(Array.isArray(p.roster)?p.roster:[]).map(x=>String(x).trim()).filter(Boolean).slice(0,MAX),
-  pub:!!p.pub,
+  pub:!!p.pub,locked:!!p.locked,
   stands:(Array.isArray(p.stands)?p.stands:[]).slice(0,MAX).map(s=>({lat:n(s.lat),lng:n(s.lng),name:String(s.name||''),hunter:String(s.hunter||''),note:String(s.note||'')})),
   paths:(Array.isArray(p.paths)?p.paths:[]).slice(0,MAX).map(q=>({name:String(q?.name||''),hunter:String(q?.hunter||''),color:PCOL.includes(q?.color)?q.color:PCOL[0],
     pts:(Array.isArray(q?.pts)?q.pts:[]).filter(x=>Array.isArray(x)&&isFinite(x[0])&&isFinite(x[1])).slice(0,300).map(x=>[+x[0],+x[1]])})),
@@ -161,7 +162,7 @@ let curId='';
 function getList(){try{const l=JSON.parse(localStorage.getItem('hunt-list')||'[]');return Array.isArray(l)?l.filter(h=>h&&h.id):[]}catch(e){return[]}}
 function putList(l){try{localStorage.setItem('hunt-list',JSON.stringify(l));return true}catch(e){toast('Couldn’t save — phone storage is blocked or full');return false}}
 function setCur(id){curId=id;try{localStorage.setItem('hunt-cur',id)}catch(e){}}
-function save(){if(isRO())return;const l=getList(),i=l.findIndex(h=>h.id===curId);if(i<0&&pristine(plan))return;const e={...(i>=0?l[i]:{group:curGroup()}),id:curId,updated:Date.now(),plan};if(i>=0)l[i]=e;else l.unshift(e);putList(l);
+function save(force){if(view||(isRO()&&!force))return;const l=getList(),i=l.findIndex(h=>h.id===curId);if(i<0&&pristine(plan))return;const e={...(i>=0?l[i]:{group:curGroup()}),id:curId,updated:Date.now(),plan};if(i>=0)l[i]=e;else l.unshift(e);putList(l);
   if(typeof cloudDirty==='function')cloudDirty(curId)}
 let pendingJoin='',pendingOpen='',openMiss=false,fEdit=-1,gEdit='';
 /* hunt groups: shared hunters and hunts. This phone keeps a copy of each group you're in. */
@@ -215,7 +216,7 @@ function refresh(fit){sel=-1;moving=-1;if(mode!=='idle')setMode('idle');head();d
 function openHunt(id){save();const e=getList().find(x=>x.id===id);if(!e)return;setCur(id);plan=norm(e.plan);refresh(true);toast('Opened '+plan.title);openSheet('list')}
 const today=()=>{const d=new Date();return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
 function newHunt(copy,o){o={hunters:true,stands:true,paths:true,deer:false,shots:false,...(o||{})};save();const p=copy?norm(JSON.parse(JSON.stringify(plan))):blank();
-  if(copy){p.title=(o.title||plan.title+' (copy)').slice(0,60);p.pub=false;if(!o.stands)p.stands=[];if(!o.paths)p.paths=[];if(!o.deer)p.deer=[];if(!o.shots)p.shots=[];if(!o.hunters){p.roster=[];p.stands.forEach(s=>s.hunter='');p.paths.forEach(q=>q.hunter='')}}
+  if(copy){p.title=(o.title||plan.title+' (copy)').slice(0,60);p.pub=false;p.locked=false;if(!o.stands)p.stands=[];if(!o.paths)p.paths=[];if(!o.deer)p.deer=[];if(!o.shots)p.shots=[];if(!o.hunters){p.roster=[];p.stands.forEach(s=>s.hunter='');p.paths.forEach(q=>q.hunter='')}}
   p.date=today();setCur(rid());plan=p;save();refresh(false);openSheet('hunt');
   toast(copy?'Copied with today’s date':'New hunt started for today')}
 function delHunt(id){const dl=getDel();dl[id]=Date.now();putDel(dl);{const x=getList().find(y=>y.id===id)||{};if(typeof cloudDel==='function')cloudDel(id,x.at!=null?x.at:(x.group||''))}const l=getList().filter(x=>x.id!==id);putList(l);if(id===curId){if(l[0]){setCur(l[0].id);plan=norm(l[0].plan)}else{setCur(rid());plan=blank();save()}refresh(true)}openSheet('hunts')}
@@ -257,7 +258,8 @@ function loadFirebase(){if(fb)return Promise.resolve(fb);const b='https://www.gs
     .then(()=>{firebase.initializeApp(FB);fb={auth:firebase.auth(),db:firebase.firestore()};return fb})}
 const myEmail=()=>((fbUser&&fbUser.email)||'').toLowerCase();
 const curMeta=()=>getList().find(x=>x.id===curId)||{};
-function isRO(){return view}
+/* read-only: a shared map link, or a hunt someone locked on its page */
+function isRO(){return view||!!plan.locked}
 /* where a hunt lives: Just me hunts in hunts/{id}, group hunts in groups/{g}/hunts/{id} */
 const huntRef=(id,g)=>g?fb.db.collection('groups').doc(g).collection('hunts').doc(id):fb.db.collection('hunts').doc(id);
 function cloudDirty(id){if(!fbUser||view||!id)return;dirty.add(id);clearTimeout(cloudTimer);cloudTimer=setTimeout(cloudFlush,1500)}
@@ -427,7 +429,7 @@ const GERR={RefererNotAllowedMapError:'This web address isn’t allowed by your 
   MissingKeyMapError:'No key reached Google. Paste it again in Hunt details.',
   ApiTargetBlockedMapError:'Your key’s API restrictions don’t include Maps JavaScript API. Edit the key and add it.',
   ExpiredKeyMapError:'This key has expired or was deleted. Make a new one in the Cloud console.'};
-let gerr='';const VER='Version 46';
+let gerr='';const VER='Version 47';
 function note(t){let n=$('#note');if(!n){n=document.createElement('div');n.id='note';n.style.cssText='position:fixed;z-index:1150;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 64px);max-width:520px;margin:auto;background:#fbfaf5;color:#16190f;border-left:7px solid #ff5a0a;border-radius:12px;padding:12px 14px;box-shadow:0 4px 18px #0008;font-size:15px';document.body.appendChild(n)}
   n.innerHTML=`<b>Google Maps didn’t work</b><div style="margin:4px 0 8px">${esc(t)}</div><div class="muted small" style="margin-bottom:8px">Showing the free Esri satellite map for now. ${esc(VER)}${gerr?' · Google’s code: '+esc(gerr):''} · page address: ${esc(location.protocol+'//'+location.host)}</div><button id="noteX">OK</button>`;
   $('#noteX').onclick=()=>n.remove()}
@@ -502,7 +504,7 @@ function tap(lat,lng){
 function pathTap(k){if(mode!=='idle')return;psel=k;sel=-1;drawPins();openSheet('pedit',k)}
 function pinTap(id){if(typeof id==='string'&&id[0]==='v'){if(!isRO()&&sheet==='pedit'){setMin(false);const e=document.getElementById('pH');if(e){e.focus();try{e.showPicker()}catch(x){}}}return}
   if(typeof id==='string'&&id[0]==='x')return;if(typeof id==='string'&&id[0]==='S'){if(mode==='idle')shotTap(+id.slice(1));return}if(typeof id==='string'&&id[0]==='D'){if(mode==='idle')deerTap(+id.slice(1));return}if(typeof id==='string'&&id[0]==='p'){if(mode==='idle')pathTap(+id.slice(1));return}if(id==='meet'){isRO()?toast('Meeting spot'):openSheet('hunt');return}if(!isRO()&&sel===id&&sheet==='edit'){setMin(false);const e=document.getElementById('eH');if(e){e.focus();try{e.showPicker()}catch(x){}}return}
-  sel=id;drawPins();isRO()?openSheet('mine',id):openEdit(id)}
+  sel=id;drawPins();if(plan.locked&&!view){openSheet('list');toast('This hunt is locked. Tap 🔒 on the hunt page to unlock it.');return}isRO()?openSheet('mine',id):openEdit(id)}
 function setMode(m){mode=m;const on=m!=='idle';$('#mode').hidden=!on;$('#bAdd').hidden=$('#bPath').hidden=$('#bDeer').hidden=$('#bShot').hidden=isRO();$('#bUndo').hidden=m!=='path'&&m!=='deer';
   const dOn=m==='deer',shOn=m==='shot';$('#bShot').classList.toggle('on',shOn);$('#bShot').setAttribute('aria-pressed',shOn);$('#bDeer').classList.toggle('on',dOn);$('#bDeer').setAttribute('aria-pressed',dOn);const dq=plan.deer[ddraw];
   const sOn=m==='add'&&moving<0,pOn=m==='path';$('#bAdd').classList.toggle('on',sOn);$('#bPath').classList.toggle('on',pOn);$('#bAdd').setAttribute('aria-pressed',sOn);$('#bPath').setAttribute('aria-pressed',pOn);
@@ -544,8 +546,13 @@ function openEdit(i){openSheet('edit',i)}
 function openSheet(kind,i){if(kind==='hunt')kind='list';const S=$('#sheet'),same=sheet===kind&&S.classList.contains('open'),keep=same?S.scrollTop:0;const ed=k=>k==='edit'||k==='pedit'||k==='dedit'||k==='sedit';if(!(ed(sheet)&&ed(kind)&&S.classList.contains('open')))setMin(false);sheet=kind;delArm=-1;let h='';
   const X='<button data-x aria-label="Close">✕</button>';
   if(kind==='list'){const n=plan.stands.length;
-    h=(isRO()?`<div class="sh"><h2>Stands (${n}/${MAX})</h2>${X}</div>`:
-      `<div class="sh"><button class="back" data-hunts aria-label="Back to hunts">‹ Hunts</button><h2 class="mid">${esc(plan.title)}</h2>${X}</div>
+    const lk=!!plan.locked,lockB=`<button class="lock${lk?' on':''}" data-lock aria-pressed="${lk}" aria-label="${lk?'Unlock this hunt':'Lock this hunt'}" title="${lk?'Locked — tap to unlock':'Lock to prevent changes'}">${lk?'🔒':'🔓'}</button>`;
+    h=(view?`<div class="sh"><h2>Stands (${n}/${MAX})</h2>${X}</div>`:lk?
+      `<div class="sh"><button class="back" data-hunts aria-label="Back to hunts">‹ Hunts</button><h2 class="mid">${esc(plan.title)}</h2><span class="end">${lockB}${X}</span></div>
+      <div class="warn" style="margin-top:0">Locked — nothing on this hunt can be changed. Tap 🔒 to unlock.</div>
+      <p class="muted" style="margin:4px 0 0">${esc([plan.date?fmtDate(plan.date):'No date',plan.wind?'Wind from '+plan.wind:''].filter(Boolean).join(' · '))}</p>
+      <h2 class="sec">Stands (${n}/${MAX})</h2>`:
+      `<div class="sh"><button class="back" data-hunts aria-label="Back to hunts">‹ Hunts</button><h2 class="mid">${esc(plan.title)}</h2><span class="end">${lockB}${X}</span></div>
       <label for="hT">Hunt name</label><input id="hT" value="${esc(plan.title)}" maxlength="60">
       <div class="two"><div><label for="hD">Date</label><input id="hD" type="date" value="${esc(plan.date)}"></div><div><label for="hW">Wind from</label><select id="hW">${DIRS.map(d=>`<option value="${d}"${d===plan.wind?' selected':''}>${d||'—'}</option>`).join('')}</select></div></div>
       <h2 class="sec">Stands (${n}/${MAX})</h2>`)+(n?plan.stands.map((s,i)=>`<div class="row" data-go="${i}"><span class="num">${i+1}</span><div class="t"><b>${esc(sName(s,i))}</b><span class="${s.hunter.trim()?'':'opn'}">${esc(s.hunter.trim()||'Open')}</span></div><span class="muted small">${esc(fromMeet(s))}</span></div>`).join('')
@@ -553,7 +560,7 @@ function openSheet(kind,i){if(kind==='hunt')kind='list';const S=$('#sheet'),same
     if(!isRO()){const ns=plan.stands.map(s=>s.hunter.trim()).filter(Boolean),w=[],dup=[...new Set(ns.filter((x,j)=>ns.indexOf(x)!==j))],placedLc=[...ns,...plan.paths.map(q=>q.hunter.trim())].map(x=>x.toLowerCase()),un=availNames().filter(x=>!placedLc.includes(x.toLowerCase()));
       if(dup.length)w.push('On two stands: '+dup.join(', '));if(un.length)w.push('Available, not placed yet: '+un.join(', '));
       h+=w.map(x=>`<div class="warn">${esc(x)}</div>`).join('')}
-    else h+=`<div class="acts"><button data-mineopen>Find my stand</button></div>`}
+    else if(view)h+=`<div class="acts"><button data-mineopen>Find my stand</button></div>`}
   if(kind==='list'){const np=plan.paths.length;
     h+=`<h2 class="sec">Walker paths (${np})</h2>`+(np?plan.paths.map((q,k)=>`<div class="row" data-pgo="${k}"><span class="sw" style="background:${q.color}"></span><div class="t"><b>${esc(pName(q,k))}</b><span class="${q.hunter.trim()?'':'opn'}">${esc(q.hunter.trim()||'Open')}</span></div><span class="muted small">${fmtD(plen(q))}</span></div>`).join('')
       :`<p class="muted">${isRO()?'No walker paths in this plan.':'Tap <b>+ Path</b>, then tap along the route from start to finish.'}</p>`)}
@@ -564,9 +571,9 @@ function openSheet(kind,i){if(kind==='hunt')kind='list';const S=$('#sheet'),same
     if(ns||!isRO()){const bk=plan.shots.filter(s=>s.kind==='buck').length;h+=`<h2 class="sec">Deer shot (${ns})</h2>`+(ns?`<p class="small" style="margin:0 0 4px"><b>Total:</b> ${esc(plural(ns-bk,'doe','does')+' · '+plural(bk,'buck','bucks'))}</p>`+
       plan.shots.map((s,k)=>`<div class="row" data-sgo="${k}"><span class="shotic">${shotIcon(s)}</span><div class="t"><b>${esc(shotText(s))}</b><span class="${s.hunter.trim()?'':'opn'}">${esc(s.hunter.trim()?'Shot by '+s.hunter.trim():'Who shot it?')}</span>${s.note?`<span class="muted small" style="display:block">${esc(s.note)}</span>`:''}</div></div>`).join('')
       :'<p class="muted">Tap <b>+ Shot</b>, then tap where a deer was taken.</p>')}
-    if(!isRO())h+=`<h2 class="sec">Map</h2>
+    if(!view)h+=`<h2 class="sec">Map</h2>
     ${GOOGLE_KEY?'':`<label for="hK">Google Maps API key (optional)</label><input id="hK" value="${esc((()=>{try{return localStorage.getItem('hunt-gkey')||''}catch(e){return''}})())}" placeholder="Leave blank for free Esri satellite">`}
-    <div class="acts"><button data-wipe>Clear all stands &amp; paths</button></div>
+    ${plan.locked?'':'<div class="acts"><button data-wipe>Clear all stands &amp; paths</button></div>'}
     <label>Offline map</label><p class="muted small" id="offS" style="margin:0 0 6px">${esc(offInfo())}</p>
     <div class="acts" style="margin-top:0"><button class="go" data-off>Save map for offline</button><button data-offclr>Clear saved map</button></div>
     <p class="muted small">${esc(VER)} · map: ${M?(M.kind==='g'?'Google':'Esri (free)'):'loading'}</p>`}
@@ -612,7 +619,7 @@ function openSheet(kind,i){if(kind==='hunt')kind='list';const S=$('#sheet'),same
     h=`<div class="sh"><h2>${fbUser?esc(gName(curGroup())):'Saved hunts'} (${l.length===inG.length?inG.length:l.length+' of '+inG.length})</h2>${X}</div>
     <div style="margin:0 0 6px"><select id="hY" aria-label="Year"><option value="all">All years</option>${years.map(y=>`<option value="${y}"${y===fy?' selected':''}>${y==='none'?'No date':y}</option>`).join('')}</select></div>
     <p class="muted small" style="margin:0 0 4px">Everything saves automatically as you work.</p>`+(l.length?'':'<p class="muted">No hunts match these filters.</p>')+
-    l.map(x=>{const p=norm(x.plan),on=x.id===curId;return`<div class="row" data-open="${esc(x.id)}"><span class="num" style="${on?'':'background:#ddd8c6'}">${p.stands.length}</span><div class="t"><b>${esc(p.title)}</b><span class="muted small">${esc([p.date?fmtDate(p.date):'No date',p.stands.length+' stands',on?'open now':''].filter(Boolean).join(' · '))}</span></div>${on?'':`<button data-rm="${esc(x.id)}" aria-label="Delete hunt">✕</button>`}</div>`}).join('')+
+    l.map(x=>{const p=norm(x.plan),on=x.id===curId;return`<div class="row" data-open="${esc(x.id)}"><span class="num" style="${on?'':'background:#ddd8c6'}">${p.stands.length}</span><div class="t"><b>${p.locked?'🔒 ':''}${esc(p.title)}</b><span class="muted small">${esc([p.date?fmtDate(p.date):'No date',p.stands.length+' stands',p.locked?'locked':'',on?'open now':''].filter(Boolean).join(' · '))}</span></div>${on||p.locked?'':`<button data-rm="${esc(x.id)}" aria-label="Delete hunt">✕</button>`}</div>`}).join('')+
     `<div class="acts"><button class="go" data-new>New hunt</button><button data-dup>Copy this hunt</button></div>
     <p class="muted small" style="margin:14px 0 0">${fbUser?'Your hunts sync to your Google account on every phone and browser you sign in on.':'Hunts are saved on this phone, in this browser. Sign in below to sync them, or download a backup now and then.'}</p>
     <div class="acts"><button data-backup>Download backup</button><label class="btn" style="margin:0;color:var(--ink);font-size:16px">Restore backup<input type="file" id="rf" accept=".json,application/json" hidden></label></div>
@@ -648,7 +655,7 @@ function openSheet(kind,i){if(kind==='hunt')kind='list';const S=$('#sheet'),same
       <div class="acts"><a class="btn go" href="${navURL(s)}" target="_blank" rel="noopener">Directions</a><button data-go="${k}">Show on map</button></div>`:my&&!plan.paths.some(q=>q.hunter.trim()===my)?'<p class="muted">No stand assigned to you yet.</p>':'')+
     plan.paths.map((q,pk)=>[q,pk]).filter(([q])=>my&&q.hunter.trim()===my).map(([q,pk])=>{const st=pStart(q);return`<div class="mine" style="border-left-color:${q.color}"><div class="muted small">${esc(my)}, you’re walking</div><h2>${esc(pName(q,pk))}</h2><div class="muted small">${fmtD(plen(q))}${st&&plan.meet?' · starts '+esc(fromMeet(st)):''}</div></div>
       <div class="acts">${st?`<a class="btn go" href="${navURL(st)}" target="_blank" rel="noopener">Directions to start</a>`:''}<button data-pgo="${pk}">Show path</button></div>`}).join('')+
-    `<div class="acts"><button data-list>All stands</button><button data-copyplan>Edit my own copy</button></div>`}
+    `<div class="acts"><button data-list>All stands</button>${view?'<button data-copyplan>Edit my own copy</button>':''}</div>`}
   const tb=tabsFor(kind);if(tb.length>1&&tb.includes(kind)){if(tb.includes('hunts'))lastTab=kind;
     const bk=tb.includes('group')&&h.includes('<button class="back" data-acct aria-label="Back to groups">‹ Groups</button>');if(bk)h=h.replace('<button class="back" data-acct aria-label="Back to groups">‹ Groups</button>','');
     h=`<div class="tabs" role="tablist">${bk?'<button class="back" data-acct aria-label="Back to groups">‹ Groups</button>':''}${tb.map(t=>`<button role="tab" data-tab="${t}" class="${t===kind?'on':''}" aria-selected="${t===kind}">${TABN[t]}</button>`).join('')}${X}</div>`+h.replace(X,'')}
@@ -679,6 +686,7 @@ $('#sheet').addEventListener('click',e=>{const b=e.target.closest('button,[data-
   if('pdel' in d){if(b.textContent!=='Tap again to delete'){b.textContent='Tap again to delete';return}plan.paths.splice(psel,1);psel=-1;commit();openSheet('list');return}
   if('off' in d)return saveOffline();if('install' in d){installEvt&&installEvt.prompt();installEvt=null;return}
   if('offclr' in d){if(b.textContent!=='Tap again to clear'){b.textContent='Tap again to clear';return}('caches' in window?caches.delete('hsm-tiles'):Promise.resolve()).then(()=>{try{localStorage.removeItem('hunt-off')}catch(e){}toast('Saved map cleared');openSheet('hunt')});return}
+  if('lock' in d){if(mode!=='idle')finishMode(false);plan.locked=!plan.locked;sel=psel=dsel=ssel=-1;save(true);head();drawPins();openSheet('list');toast(plan.locked?'Hunt locked — unlock it here to make changes':'Hunt unlocked');return}
   if(d.tab)return openSheet(d.tab);
   if(d.gopen){gEdit=d.gopen;return openSheet('group',d.gopen)}
   if('acct' in d)return openSheet('acct');if('ghunters' in d){gEdit='';return openSheet('friends')}
@@ -702,7 +710,7 @@ $('#sheet').addEventListener('click',e=>{const b=e.target.closest('button,[data-
   if('docopy' in d){const c=id=>{const e=document.getElementById(id);return!!(e&&e.checked)};return newHunt(true,{title:($('#cT').value||'').trim(),hunters:c('cH'),stands:c('cS'),paths:c('cP'),deer:c('cD'),shots:c('cK')})}if('backup' in d)return backup();if('hunts' in d)return openSheet('hunts');
   if('min' in d)return setMin(!sheetMin);
   if('x' in d)closeSheet();else if('list' in d)openSheet('list');else if('hunt' in d)openSheet('hunt');else if('mineopen' in d)openSheet('mine');
-  else if(d.go!=null){const i=+d.go,s=plan.stands[i];sel=i;drawPins();M&&M.go(s,16);isRO()?openSheet('mine',i):openEdit(i)}
+  else if(d.go!=null){const i=+d.go,s=plan.stands[i];sel=i;drawPins();M&&M.go(s,16);if(plan.locked&&!view)return toast('This hunt is locked. Tap 🔒 to unlock it.');isRO()?openSheet('mine',i):openEdit(i)}
   else if('move' in d){moving=sel;setMode('add');$('#modeT').textContent=`Tap the new spot for #${moving+1}`}
   else if('del' in d){if(delArm!==sel){delArm=sel;b.textContent='Tap again to delete';return}plan.stands.splice(sel,1);sel=-1;commit();openSheet('list')}
   else if('meet' in d)setMode('meet');else if('nomeet' in d){plan.meet=null;commit();openSheet('hunt')}
