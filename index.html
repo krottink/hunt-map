@@ -261,7 +261,7 @@ function cloudDel(id,force){const e=getList().find(x=>x.id===id);const s=getSync
 function reconcile(cloud){const syn=getSynced(),del=getDel();let l=getList(),push=[];const roleBefore=curMeta().role||'';
   l.forEach(x=>{if(x.id.length<20&&!cloud[x.id]){const n=rid();if(curId===x.id)setCur(n);x.id=n}});
   for(const id in cloud){const c=cloud[id];if(c.role==='owner'&&del[id]&&del[id]>=c.updated){cloudDel(id,true);continue}let p;try{p=norm(JSON.parse(c.planJson||'{}'))}catch(e){continue}
-    const meta={role:c.role,ownerEmail:c.ownerEmail||'',editors:c.editors||[],viewers:c.viewers||[],updatedBy:c.updatedBy||'',via:c.via||undefined},i=l.findIndex(x=>x.id===id);
+    const meta={role:c.role,ownerEmail:c.ownerEmail||'',editors:c.editors||[],viewers:c.viewers||[],updatedBy:c.updatedBy||'',via:c.via||undefined,names:c.names||{},ownerName:c.ownerName||''},i=l.findIndex(x=>x.id===id);
     if(i<0)l.push({id,updated:c.updated,plan:p,...meta});
     else if(c.updated>(+l[i].updated||0)||c.role==='viewer')l[i]={id,updated:c.updated,plan:p,...meta};
     else{l[i]={...l[i],...meta};if((+l[i].updated||0)>c.updated)push.push(id)}
@@ -275,9 +275,10 @@ function reconcile(cloud){const syn=getSynced(),del=getDel();let l=getList(),pus
     if(fit&&M&&allPts().length)M.fit(allPts());if(sheet&&!typing()&&sheet!=='edit'&&sheet!=='pedit'&&sheet!=='hunts')openSheet(sheet)}
   push.forEach(id=>dirty.add(id));if(push.length)cloudFlush()}
 /* owner: who else can see or change this hunt */
-async function setPeople(editors,viewers,id=curId){editors=[...new Set(editors)];viewers=[...new Set(viewers.filter(x=>!editors.includes(x)))];
-  await fb.db.collection('hunts').doc(id).set({owner:fbUser.uid,ownerEmail:myEmail(),editors,viewers,members:[...editors,...viewers]},{merge:true});
-  const l=getList(),i=l.findIndex(x=>x.id===id);if(i>=0){l[i]={...l[i],role:'owner',editors,viewers};putList(l)}cloudDirty(id)}
+const namesFor=list=>{const o={};[...list].sort().forEach(e=>{const n=friendName(e);if(n)o[e]=n});return o};
+async function setPeople(editors,viewers,id=curId){editors=[...new Set(editors)];viewers=[...new Set(viewers.filter(x=>!editors.includes(x)))];const names=namesFor([...editors,...viewers]);
+  await fb.db.collection('hunts').doc(id).set({owner:fbUser.uid,ownerEmail:myEmail(),ownerName:String(fbUser.displayName||friendName(myEmail())||'').slice(0,40),editors,viewers,members:[...editors,...viewers],names},{merge:true});
+  const l=getList(),i=l.findIndex(x=>x.id===id);if(i>=0){l[i]={...l[i],role:'owner',editors,viewers,names};putList(l)}cloudDirty(id)}
 function cloudSignIn(){if(!fbOn())return toast('Add your Firebase settings to config.js first');if(!fb)return toast('Cloud sync is still loading — check your signal');
   const pr=new firebase.auth.GoogleAuthProvider();fb.auth.signInWithPopup(pr).catch(e=>{if(e.code==='auth/popup-blocked'||e.code==='auth/operation-not-supported-in-this-environment')fb.auth.signInWithRedirect(pr);else{cloudInfo=fbErr(e);const g=document.getElementById('gate');if(g&&!g.hidden)document.getElementById('gateMsg').textContent=cloudInfo;else toast(cloudInfo);if(sheet==='hunts')openSheet('hunts')}})}
 function watchLive(){liveUnsub=fb.db.collection('hunts').doc(liveId).onSnapshot(s=>{if(!s.exists){toast('This hunt is no longer shared');return}
@@ -293,6 +294,7 @@ const pubLink=()=>myPubId?location.origin+location.pathname+'#join='+myPubId:'';
 async function loadUserDoc(){const u=fbUser;if(!u)return;const ref=fb.db.collection('users').doc(u.uid);let d={};try{const s=await ref.get();d=s.exists?(s.data()||{}):{}}catch(e){}
   if(fbUser!==u)return;myPubId=/^[0-9a-f]{20,}$/.test(d.pubId||'')?d.pubId:'';const merged=getFollows();(Array.isArray(d.follows)?d.follows:[]).forEach(x=>{if(x&&/^[0-9a-f]{20,}$/.test(x.id)&&!merged.some(y=>y.id===x.id))merged.push({id:x.id})});
   const upd={};if(!myPubId){myPubId=rid();upd.pubId=myPubId}if(JSON.stringify(merged)!==JSON.stringify(d.follows||[]))upd.follows=merged;
+  if(Array.isArray(d.removed)){const rr=[...new Set([...getRemoved(),...d.removed.map(String)])];putRemoved(rr,false);if(rr.length!==d.removed.length)upd.removed=rr}
   const fr=putFriends(mergeFriends(getFriends(),Array.isArray(d.friends)?d.friends:[]),false);if(JSON.stringify(fr)!==JSON.stringify(d.friends||[]))upd.friends=fr;if(sheet==='friends')openSheet('friends');
   if(Object.keys(upd).length)ref.set(upd,{merge:true}).catch(()=>{});putFollows(merged);pubLast='';syncPub();watchFollows();if(sheet==='acct'||sheet==='share'||sheet==='hunt')openSheet(sheet)}
 function saveFollows(f){putFollows(f);if(fbUser)fb.db.collection('users').doc(fbUser.uid).set({follows:f},{merge:true}).catch(()=>{});watchFollows()}
@@ -300,7 +302,7 @@ const hunterEmails=()=>{const me=myEmail();return[...new Set(getFriends().map(f=
 let svBusy=false,svAgain=false;
 async function syncViewers(){if(!fbUser)return;if(svBusy){svAgain=true;return}svBusy=true;const hs=hunterEmails(),syn=getSynced();
   for(const e of getList()){if(e.role&&e.role!=='owner')continue;if(!syn[e.id])continue;const ed=(e.editors||[]).filter(x=>x!==myEmail()),vw=hs.filter(x=>!ed.includes(x));
-    if(JSON.stringify([...vw].sort())!==JSON.stringify([...(e.viewers||[])].sort())){try{await setPeople(ed,vw,e.id)}catch(x){cloudInfo=fbErr(x);cloudUi();break}}}
+    if(JSON.stringify([...vw].sort())!==JSON.stringify([...(e.viewers||[])].sort())||JSON.stringify(namesFor([...ed,...vw]))!==JSON.stringify(e.names||{})){try{await setPeople(ed,vw,e.id)}catch(x){cloudInfo=fbErr(x);cloudUi();break}}}
   svBusy=false;if(svAgain){svAgain=false;syncViewers()}else if(sheet==='hunt'&&!typing())openSheet('hunt')}
 function syncPub(){if(!fbUser||!myPubId)return;const hs=getList().filter(x=>(!x.role||x.role==='owner')&&x.plan).map(x=>({id:x.id,title:String(x.plan.title||'').slice(0,60),date:String(x.plan.date||'')}));
   const body={owner:fbUser.uid,ownerEmail:myEmail(),hunts:hs},k=JSON.stringify(body);if(k===pubLast)return;pubLast=k;
@@ -325,7 +327,18 @@ function applyPublic(){let l=getList();const before=JSON.stringify(l);l=l.filter
 function doJoin(id){if(id===myPubId)return toast('That’s your own public link');const f=getFollows();if(!f.some(x=>x.id===id))saveFollows([...f,{id}]);else watchFollows();
   fb.db.collection('pubs').doc(id).get().then(s=>{const d=s.exists?s.data():null;if(!d)return toast('That public link isn’t active');if(fbUser&&d.owner===fbUser.uid){saveFollows(getFollows().filter(x=>x.id!==id));return toast('That’s your own public link')}
     toast(`You’re following ${d.ownerEmail||'their'} public hunts${fbUser?'':' — sign in to keep them on all your devices'}`);setTimeout(()=>openSheet('hunts'),600)}).catch(()=>toast('Couldn’t open that public link — check your signal'))}
-function onCloud(){if(!cOwned||!cShared)return;const before=JSON.stringify(getList());reconcile({...cPublic,...cShared,...cOwned});syncPub();syncViewers();tryOpen();cloudInfo='Synced '+tstr();
+function getRemoved(){try{const r=JSON.parse(localStorage.getItem('hunt-removed')||'[]');return Array.isArray(r)?r.map(String):[]}catch(e){return[]}}
+function putRemoved(r,sync=true){r=[...new Set(r)].slice(-500);try{localStorage.setItem('hunt-removed',JSON.stringify(r))}catch(e){}if(sync&&fbUser&&fb)fb.db.collection('users').doc(fbUser.uid).set({removed:r},{merge:true}).catch(()=>{})}
+/* people and hunter names on hunts shared with me join my Hunters list (unless I deleted them) */
+function absorbHunters(){const me=myEmail(),rm=new Set(getRemoved()),add=[];
+  for(const id in cShared){const c=cShared[id],nm=c.names||{};
+    [[c.ownerName||'',c.ownerEmail],...[...(c.editors||[]),...(c.viewers||[])].map(e=>[nm[e]||'',e])].forEach(([n,e])=>{e=String(e||'').toLowerCase();if(!e||e===me||rm.has('e:'+e)||(n&&rm.has('n:'+n.toLowerCase())))return;add.push({name:String(n).slice(0,40),email:e})});
+    let p=null;try{p=norm(JSON.parse(c.planJson||'{}'))}catch(x){}
+    if(p)[...p.stands,...p.paths].map(s=>s.hunter.trim()).filter(Boolean).forEach(n=>{if(!rm.has('n:'+n.toLowerCase()))add.push({name:n.slice(0,40),email:''})})}
+  if(!add.length)return;const f=getFriends(),have=new Set(f.map(x=>x.name.toLowerCase()).filter(Boolean)),hasE=new Set(f.map(x=>x.email).filter(Boolean));
+  const fresh=add.filter(x=>x.email?!hasE.has(x.email)||(x.name&&!f.find(y=>y.email===x.email).name):!have.has(x.name.toLowerCase()));if(!fresh.length)return;
+  const m=mergeFriends(f,fresh);if(JSON.stringify(m)===JSON.stringify(f))return;const n=m.length-f.length;putFriends(m);if(n>0)toast(`Added ${plural(n,'hunter','hunters')} from hunts shared with you`);if(sheet==='friends'&&!typing())openSheet('friends')}
+function onCloud(){if(!cOwned||!cShared)return;const before=JSON.stringify(getList());reconcile({...cPublic,...cShared,...cOwned});syncPub();absorbHunters();syncViewers();tryOpen();cloudInfo='Synced '+tstr();
   if(sheet==='hunts'&&!typing()&&JSON.stringify(getList())!==before)openSheet('hunts');else cloudUi()}
 /* sign-in page: required for the app itself; hunters' map links (#h, #p) stay open */
 const wasIn=()=>{try{return localStorage.getItem('hunt-auth')==='1'}catch(e){return false}};
@@ -341,9 +354,9 @@ async function cloudStart(){if(!fbOn())return;if(!view&&!wasIn())gate(true,'Conn
   fb.auth.onAuthStateChanged(u=>{fbUser=u;authKnown=true;try{u?localStorage.setItem('hunt-auth','1'):localStorage.removeItem('hunt-auth')}catch(e){}gate(!u);myPubId='';pubLast='';if(u){loadUserDoc();if(pendingJoin){const j=pendingJoin;pendingJoin='';setTimeout(()=>doJoin(j),1200)}}if(fbUnsub){fbUnsub();fbUnsub=null}if(fbUnsub2){fbUnsub2();fbUnsub2=null}cOwned=cShared=null;
     if(u){cloudInfo='Syncing…';const em=myEmail(),fail=e=>{cloudInfo=fbErr(e);cloudUi()};
       fbUnsub=fb.db.collection('hunts').where('owner','==',u.uid).onSnapshot(snap=>{const c={};snap.forEach(d=>{const x=d.data();
-          c[d.id]={updated:+x.updated||0,planJson:x.planJson,role:'owner',ownerEmail:em,editors:x.editors||[],viewers:x.viewers||[],updatedBy:x.updatedBy||''}});cOwned=c;onCloud()},fail);
+          c[d.id]={updated:+x.updated||0,planJson:x.planJson,role:'owner',ownerEmail:em,editors:x.editors||[],viewers:x.viewers||[],updatedBy:x.updatedBy||'',names:x.names||{}}});cOwned=c;onCloud()},fail);
       fbUnsub2=em?fb.db.collection('hunts').where('members','array-contains',em).onSnapshot(snap=>{const c={};snap.forEach(d=>{const x=d.data();if(x.owner===u.uid)return;
-          c[d.id]={updated:+x.updated||0,planJson:x.planJson,role:(x.editors||[]).includes(em)?'editor':'viewer',ownerEmail:x.ownerEmail||'',editors:x.editors||[],viewers:x.viewers||[],updatedBy:x.updatedBy||''}});cShared=c;onCloud()},fail):(cShared={},null)}
+          c[d.id]={updated:+x.updated||0,planJson:x.planJson,role:(x.editors||[]).includes(em)?'editor':'viewer',ownerEmail:x.ownerEmail||'',ownerName:x.ownerName||'',editors:x.editors||[],viewers:x.viewers||[],updatedBy:x.updatedBy||'',names:x.names||{}}});cShared=c;onCloud()},fail):(cShared={},null)}
     else{cloudInfo='';const l=getList().filter(x=>!x.role||x.role==='owner'||x.via);putList(l);if(!l.find(x=>x.id===curId)){if(l[0]){setCur(l[0].id);plan=norm(l[0].plan)}else{setCur(rid());plan=blank()}head();drawPins()}}
     head();if(sheet==='acct')u?openSheet('acct'):closeSheet();if(sheet==='hunts'&&!typing())openSheet('hunts')})}
 
@@ -415,7 +428,7 @@ const GERR={RefererNotAllowedMapError:'This web address isn’t allowed by your 
   MissingKeyMapError:'No key reached Google. Paste it again in Hunt details.',
   ApiTargetBlockedMapError:'Your key’s API restrictions don’t include Maps JavaScript API. Edit the key and add it.',
   ExpiredKeyMapError:'This key has expired or was deleted. Make a new one in the Cloud console.'};
-let gerr='';const VER='Version 36';
+let gerr='';const VER='Version 37';
 function note(t){let n=$('#note');if(!n){n=document.createElement('div');n.id='note';n.style.cssText='position:fixed;z-index:1150;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 64px);max-width:520px;margin:auto;background:#fbfaf5;color:#16190f;border-left:7px solid #ff5a0a;border-radius:12px;padding:12px 14px;box-shadow:0 4px 18px #0008;font-size:15px';document.body.appendChild(n)}
   n.innerHTML=`<b>Google Maps didn’t work</b><div style="margin:4px 0 8px">${esc(t)}</div><div class="muted small" style="margin-bottom:8px">Showing the free Esri satellite map for now. ${esc(VER)}${gerr?' · Google’s code: '+esc(gerr):''} · page address: ${esc(location.protocol+'//'+location.host)}</div><button id="noteX">OK</button>`;
   $('#noteX').onclick=()=>n.remove()}
@@ -676,10 +689,10 @@ $('#sheet').addEventListener('click',e=>{const b=e.target.closest('button,[data-
   if(d.prm){if(b.textContent!=='Remove?'){b.textContent='Remove?';return}const em=d.prm;return peopleChange((ed,vw)=>[ed.filter(x=>x!==em),hunterEmails().includes(em)?[...vw.filter(x=>x!==em),em]:vw.filter(x=>x!==em)],`${friendName(em)||em} is no longer an owner${hunterEmails().includes(em)?' — they can still view it':''}`)}
   if('noios' in d){try{localStorage.setItem('hunt-noios','1')}catch(x){}$('#bInstall').hidden=true;closeSheet();toast('You can still install from Safari’s Share menu anytime');return}
   if('fsave' in d){const n=($('#fN').value||'').trim().slice(0,40),em=($('#fE').value||'').trim().toLowerCase().slice(0,80);if(!n&&!em)return toast('Enter a name or an email');if(em&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em))return toast('Enter a full email address');
-    let f=getFriends();if(fEdit>=0&&f[fEdit])f.splice(fEdit,1);if(em&&f.some(x=>x.email===em))f=f.filter(x=>x.email!==em);const was=fEdit>=0&&getFriends()[fEdit];f.push({name:n,email:em,avail:was?was.avail!==false:true});putFriends(f);toast(fEdit>=0?'Hunter saved':`Added ${n||em}`);fEdit=-1;return openSheet('friends')}
+    let f=getFriends();if(fEdit>=0&&f[fEdit])f.splice(fEdit,1);if(em&&f.some(x=>x.email===em))f=f.filter(x=>x.email!==em);const was=fEdit>=0&&getFriends()[fEdit];f.push({name:n,email:em,avail:was?was.avail!==false:true});{const r=getRemoved().filter(k=>k!=='e:'+em&&k!=='n:'+n.toLowerCase());putRemoved(r)}putFriends(f);toast(fEdit>=0?'Hunter saved':`Added ${n||em}`);fEdit=-1;return openSheet('friends')}
   if(d.fedit!=null){fEdit=+d.fedit;openSheet('friends');const n=$('#fN');if(n){n.focus();n.scrollIntoView({block:'center'})}return}
   if('fcancel' in d){fEdit=-1;return openSheet('friends')}
-  if('fdel' in d){if(b.textContent!=='Tap again to delete'){b.textContent='Tap again to delete';return}const f=getFriends();f.splice(fEdit,1);putFriends(f);fEdit=-1;toast('Hunter removed');return openSheet('friends')}
+  if('fdel' in d){if(b.textContent!=='Tap again to delete'){b.textContent='Tap again to delete';return}const f=getFriends(),gone=f[fEdit];f.splice(fEdit,1);putFriends(f);if(gone)putRemoved([...getRemoved(),...(gone.email?['e:'+gone.email]:[]),...(gone.name?['n:'+gone.name.toLowerCase()]:[])]);fEdit=-1;toast('Hunter removed');return openSheet('friends')}
   if(d.fshare!=null){const x=getFriends()[+d.fshare];if(!x)return;openSheet('hunt');const e=$('#shE');if(e){e.value=x.email;e.scrollIntoView({block:'center'});const s=$('#shR');s&&s.focus()}return}
   if(d.unf){if(b.textContent!=='Unfollow?'){b.textContent='Unfollow?';return}saveFollows(getFollows().filter(x=>x.id!==d.unf));delete pubIndex[d.unf];watchPubHunts();toast('Unfollowed');return openSheet(sheet)}
   if('signin' in d)return cloudSignIn();if('signout' in d){fb&&fb.auth.signOut();closeSheet();return}
