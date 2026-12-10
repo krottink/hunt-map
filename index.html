@@ -94,7 +94,17 @@ textarea{min-height:150px;font-size:15px}
 .cols{display:flex;flex-wrap:wrap;gap:10px}.cb{width:44px;height:44px;min-height:44px;border-radius:50%;padding:0;border:3px solid #fff;box-shadow:0 0 0 1.5px #0005}.cb.on{box-shadow:0 0 0 4px #16190f}
 .sec{font-size:22px;margin-top:16px}
 .medot{position:absolute;left:-10px;top:-10px;width:20px;height:20px;border-radius:50%;background:#2b8cff;border:3px solid #fff;box-shadow:0 0 0 6px #2b8cff44}
-#toast{position:fixed;z-index:1200;left:50%;top:40%;transform:translateX(-50%);background:#000d;color:#fff;padding:10px 16px;border-radius:10px;font-weight:600;display:none;text-align:center;max-width:90vw}
+#gate{position:fixed;inset:0;z-index:3000;display:grid;place-items:center;padding:calc(env(safe-area-inset-top) + 24px) 20px calc(env(safe-area-inset-bottom) + 24px);overflow:auto;
+  background:radial-gradient(120% 80% at 50% 0%,#46573a 0%,#2f3a24 45%,#1b2116 100%);color:#f4f2e8}
+#gate .gbox{width:100%;max-width:380px;text-align:center}
+#gate img{border-radius:22px;box-shadow:0 8px 30px #0008}
+#gate h1{font-size:44px;margin:16px 0 6px;letter-spacing:.3px}
+#gate .gsub{margin:0 auto 22px;max-width:32ch;color:#dfe3d2;font-size:17px}
+#gate .gctx{background:#ffffff14;border:1px solid #ffffff2a;border-radius:12px;padding:10px 12px;margin:0 0 16px;font-weight:600}
+#gate .gbtn{width:100%;min-height:52px;font-size:18px;gap:10px;border-radius:12px}
+#gate .gmsg{min-height:1.4em;margin:12px 0 0;color:#ffd2b8;font-weight:600}
+#gate .gfoot{font-size:14px;color:#c4c9b4;margin:18px 0 0}
+#toast{position:fixed;z-index:3100;left:50%;top:40%;transform:translateX(-50%);background:#000d;color:#fff;padding:10px 16px;border-radius:10px;font-weight:600;display:none;text-align:center;max-width:90vw}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body>
 <div id="mapwrap"><div id="map"></div></div>
@@ -103,6 +113,17 @@ textarea{min-height:150px;font-size:15px}
 <div id="bar"><button id="bMe" aria-label="Show my location" title="My location">◎</button><button id="bAdd">+ Stand</button><button id="bPath">+ Path</button><button id="bDeer">+ Deer</button><button id="bShot">+ Shot</button><div id="mode" hidden><span id="modeT"></span><button id="bUndo" hidden>Undo</button><button id="bDone">Done</button></div></div>
 <div id="sheet" role="dialog" aria-label="Details"></div>
 <div id="toast"></div>
+<div id="gate" hidden role="dialog" aria-modal="true" aria-labelledby="gateT">
+  <div class="gbox">
+    <img src="icon-192.png" alt="" width="88" height="88">
+    <h1 id="gateT">Stand Map</h1>
+    <p class="gsub">Plan stands and walker paths on a satellite map, share hunts with your crew, and record what you saw.</p>
+    <p class="gctx" id="gateCtx" hidden></p>
+    <button class="go gbtn" id="gateIn"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.3z"/><path fill="currentColor" opacity=".85" d="M12 22c2.7 0 5-.9 6.6-2.4l-3.2-2.5c-.9.6-2 1-3.4 1-2.6 0-4.8-1.8-5.6-4.1H3.1v2.6A10 10 0 0 0 12 22z"/><path fill="currentColor" opacity=".7" d="M6.4 14c-.2-.6-.3-1.3-.3-2s.1-1.4.3-2V7.4H3.1a10 10 0 0 0 0 9.2L6.4 14z"/><path fill="currentColor" opacity=".55" d="M12 5.9c1.5 0 2.8.5 3.8 1.5l2.9-2.9A10 10 0 0 0 3.1 7.4L6.4 10c.8-2.3 3-4.1 5.6-4.1z"/></svg>Sign in with Google</button>
+    <p class="gmsg" id="gateMsg" role="status"></p>
+    <p class="gfoot">Your hunts are saved to your Google account, so they’re on every phone and computer you sign in on. Hunters you send a map link to don’t need to sign in.</p>
+  </div>
+</div>
 
 <script>
 {
@@ -140,8 +161,28 @@ function putList(l){try{localStorage.setItem('hunt-list',JSON.stringify(l));retu
 function setCur(id){curId=id;try{localStorage.setItem('hunt-cur',id)}catch(e){}}
 function save(){if(isRO())return;const l=getList(),i=l.findIndex(h=>h.id===curId),e={...(i>=0?l[i]:{}),id:curId,updated:Date.now(),plan};if(i>=0)l[i]=e;else l.unshift(e);putList(l);
   if(typeof cloudDirty==='function')cloudDirty(curId)}
-let pendingJoin='';
-function load(){const jn=location.hash.match(/^#join=([0-9a-f]{20,})/);if(jn){pendingJoin=jn[1];try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}}
+let pendingJoin='',pendingOpen='',openMiss=false,fEdit=-1;
+function getFriends(){try{const f=JSON.parse(localStorage.getItem('hunt-friends')||'[]');return Array.isArray(f)?f.filter(x=>x&&(x.name||x.email)).map(x=>({name:String(x.name||'').trim().slice(0,40),email:String(x.email||'').trim().toLowerCase().slice(0,80)})):[]}catch(e){return[]}}
+function putFriends(f,sync=true){f=f.slice(0,200).sort((a,b)=>(a.name||a.email).toLowerCase().localeCompare((b.name||b.email).toLowerCase()));try{localStorage.setItem('hunt-friends',JSON.stringify(f))}catch(e){}
+  if(sync&&fbUser&&fb)fb.db.collection('users').doc(fbUser.uid).set({friends:f},{merge:true}).catch(()=>{});return f}
+const fKey=x=>x.email?'e:'+x.email:'n:'+x.name.toLowerCase();
+function mergeFriends(a,b){const out=[...a];b.forEach(x=>{if(!x||!(x.name||x.email))return;x={name:String(x.name||'').trim().slice(0,40),email:String(x.email||'').trim().toLowerCase().slice(0,80)};
+  const i=out.findIndex(y=>(x.email&&y.email===x.email)||(!x.email&&!y.email&&y.name.toLowerCase()===x.name.toLowerCase())||(x.email&&!y.email&&x.name&&y.name.toLowerCase()===x.name.toLowerCase()));
+  if(i<0)out.push(x);else out[i]={name:out[i].name||x.name,email:out[i].email||x.email}});return out}
+function addFriend(name,email){const f=getFriends(),m=mergeFriends(f,[{name,email}]);if(JSON.stringify(m)!==JSON.stringify(f))putFriends(m)}
+const friendName=em=>{const f=getFriends().find(x=>x.email===String(em||'').toLowerCase());return f&&f.name?f.name:''};
+/* hunter dropdowns: this hunt's hunters first, then friends not yet on it */
+function hunterOptions(cur){const nm=names(),lc=nm.map(x=>x.toLowerCase()),fr=[...new Set(getFriends().map(f=>f.name).filter(x=>x&&!lc.includes(x.toLowerCase())))],o=x=>`<option value="${esc(x)}"${x===cur?' selected':''}>${esc(x)}</option>`;
+  return`<option value="">— Open —</option>${nm.map(o).join('')}${fr.length?`<optgroup label="Friends">${fr.map(o).join('')}</optgroup>`:''}<option value="__new">New name…</option>`}
+/* email invite: opens the phone's mail app with the invite written */
+function inviteEmail(em,role){const link=location.origin+location.pathname+'#open='+curId,who=friendName(em),me=(fbUser&&(fbUser.displayName||fbUser.email))||'A friend';
+  const body=`${who?'Hi '+who+',\n\n':''}${me} shared the hunt "${plan.title}"${plan.date?' ('+fmtDate(plan.date)+')':''} with you on Stand Map${role==='editor'?', and you can edit it':''}.\n\n1. Open ${link}\n2. Tap Sign in at the top and use this Google account: ${em}\n3. The hunt opens, and it stays under Hunts.\n\nTip: tap Install in Stand Map to put it on your home screen.`;
+  const a=document.createElement('a');a.href=`mailto:${encodeURIComponent(em)}?subject=${encodeURIComponent('Hunt invite: '+plan.title)}&body=${encodeURIComponent(body)}`;document.body.appendChild(a);a.click();a.remove()}
+function tryOpen(){if(!pendingOpen)return;const e=getList().find(x=>x.id===pendingOpen);
+  if(e){pendingOpen='';if(curId!==e.id){save();setCur(e.id);plan=norm(e.plan);refresh(true)}toast(`Opened ${norm(e.plan).title}`);return}
+  if(fbUser&&!openMiss){openMiss=true;setTimeout(()=>{if(pendingOpen&&!getList().some(x=>x.id===pendingOpen))toast(`That hunt isn’t shared with ${fbUser.email}. Sign in with the account the invite was sent to.`)},4000)}}
+function load(){const op=location.hash.match(/^#open=([0-9a-f]{20,})/);if(op){pendingOpen=op[1];try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}}
+  const jn=location.hash.match(/^#join=([0-9a-f]{20,})/);if(jn){pendingJoin=jn[1];try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}}
   const lv=location.hash.match(/^#h=([0-9a-f]{20,})/);
   if(lv){liveId=lv[1];view=true;try{plan=norm(JSON.parse(localStorage.getItem('hunt-live-'+liveId)||'null')||blank())}catch(e){plan=blank()}return}
   const h=location.hash.match(/^#p=([\w-]+)/);
@@ -224,7 +265,7 @@ function reconcile(cloud){const syn=getSynced(),del=getDel();let l=getList(),pus
   const blankCur=pristine(plan)?curId:'';if(blankCur&&l.length>1&&!cloud[blankCur]){l=l.filter(x=>x.id!==blankCur);push=push.filter(x=>x!==blankCur)}
   l.sort((a,b)=>b.updated-a.updated);putList(l);putSynced(syn);
   let c=l.find(x=>x.id===curId);if(!c){if(l[0]){setCur(l[0].id);c=l[0]}else{setCur(rid());plan=blank();save();head();drawPins();return}}
-  const np=norm(c.plan),roleChanged=(c.role||'')!==roleBefore;
+  const rk=r=>r==='editor'||r==='viewer'?r:'owner',np=norm(c.plan),roleChanged=rk(c.role)!==rk(roleBefore);
   if(JSON.stringify(np)!==JSON.stringify(plan)||roleChanged){const fit=!plan.stands.length&&!plan.paths.length;plan=np;if(roleChanged&&mode!=='idle'){drawing=-1;moving=-1;setMode('idle')}head();drawPins();
     if(fit&&M&&allPts().length)M.fit(allPts());if(sheet&&!typing()&&sheet!=='edit'&&sheet!=='pedit'&&sheet!=='hunts')openSheet(sheet)}
   push.forEach(id=>dirty.add(id));if(push.length)cloudFlush()}
@@ -233,7 +274,7 @@ async function setPeople(editors,viewers){const id=curId;editors=[...new Set(edi
   await fb.db.collection('hunts').doc(id).set({owner:fbUser.uid,ownerEmail:myEmail(),editors,viewers,members:[...editors,...viewers]},{merge:true});
   const l=getList(),i=l.findIndex(x=>x.id===id);if(i>=0){l[i]={...l[i],role:'owner',editors,viewers};putList(l)}cloudDirty(id)}
 function cloudSignIn(){if(!fbOn())return toast('Add your Firebase settings to config.js first');if(!fb)return toast('Cloud sync is still loading — check your signal');
-  const pr=new firebase.auth.GoogleAuthProvider();fb.auth.signInWithPopup(pr).catch(e=>{if(e.code==='auth/popup-blocked'||e.code==='auth/operation-not-supported-in-this-environment')fb.auth.signInWithRedirect(pr);else{cloudInfo=fbErr(e);toast(cloudInfo);if(sheet==='hunts')openSheet('hunts')}})}
+  const pr=new firebase.auth.GoogleAuthProvider();fb.auth.signInWithPopup(pr).catch(e=>{if(e.code==='auth/popup-blocked'||e.code==='auth/operation-not-supported-in-this-environment')fb.auth.signInWithRedirect(pr);else{cloudInfo=fbErr(e);const g=document.getElementById('gate');if(g&&!g.hidden)document.getElementById('gateMsg').textContent=cloudInfo;else toast(cloudInfo);if(sheet==='hunts')openSheet('hunts')}})}
 function watchLive(){liveUnsub=fb.db.collection('hunts').doc(liveId).onSnapshot(s=>{if(!s.exists){toast('This hunt is no longer shared');return}
     let p;try{p=norm(JSON.parse(s.data().planJson))}catch(e){return}try{localStorage.setItem('hunt-live-'+liveId,JSON.stringify(p))}catch(e){}
     if(JSON.stringify(p)===JSON.stringify(plan)&&liveFit)return;plan=p;head();drawPins();if(!liveFit&&M&&allPts().length){M.fit(allPts());liveFit=true}
@@ -247,6 +288,7 @@ const pubLink=()=>myPubId?location.origin+location.pathname+'#join='+myPubId:'';
 async function loadUserDoc(){const u=fbUser;if(!u)return;const ref=fb.db.collection('users').doc(u.uid);let d={};try{const s=await ref.get();d=s.exists?(s.data()||{}):{}}catch(e){}
   if(fbUser!==u)return;myPubId=/^[0-9a-f]{20,}$/.test(d.pubId||'')?d.pubId:'';const merged=getFollows();(Array.isArray(d.follows)?d.follows:[]).forEach(x=>{if(x&&/^[0-9a-f]{20,}$/.test(x.id)&&!merged.some(y=>y.id===x.id))merged.push({id:x.id})});
   const upd={};if(!myPubId){myPubId=rid();upd.pubId=myPubId}if(JSON.stringify(merged)!==JSON.stringify(d.follows||[]))upd.follows=merged;
+  const fr=putFriends(mergeFriends(getFriends(),Array.isArray(d.friends)?d.friends:[]),false);if(JSON.stringify(fr)!==JSON.stringify(d.friends||[]))upd.friends=fr;if(sheet==='friends')openSheet('friends');
   if(Object.keys(upd).length)ref.set(upd,{merge:true}).catch(()=>{});putFollows(merged);pubLast='';syncPub();watchFollows();if(sheet==='acct'||sheet==='share'||sheet==='hunt')openSheet(sheet)}
 function saveFollows(f){putFollows(f);if(fbUser)fb.db.collection('users').doc(fbUser.uid).set({follows:f},{merge:true}).catch(()=>{});watchFollows()}
 function syncPub(){if(!fbUser||!myPubId)return;const hs=getList().filter(x=>(!x.role||x.role==='owner')&&x.plan&&x.plan.pub).map(x=>({id:x.id,title:String(x.plan.title||'').slice(0,60),date:String(x.plan.date||'')}));
@@ -272,13 +314,20 @@ function applyPublic(){let l=getList();const before=JSON.stringify(l);l=l.filter
 function doJoin(id){if(id===myPubId)return toast('That’s your own public link');const f=getFollows();if(!f.some(x=>x.id===id))saveFollows([...f,{id}]);else watchFollows();
   fb.db.collection('pubs').doc(id).get().then(s=>{const d=s.exists?s.data():null;if(!d)return toast('That public link isn’t active');if(fbUser&&d.owner===fbUser.uid){saveFollows(getFollows().filter(x=>x.id!==id));return toast('That’s your own public link')}
     toast(`You’re following ${d.ownerEmail||'their'} public hunts${fbUser?'':' — sign in to keep them on all your devices'}`);setTimeout(()=>openSheet('hunts'),600)}).catch(()=>toast('Couldn’t open that public link — check your signal'))}
-function onCloud(){if(!cOwned||!cShared)return;const before=JSON.stringify(getList());reconcile({...cPublic,...cShared,...cOwned});syncPub();cloudInfo='Synced '+tstr();
+function onCloud(){if(!cOwned||!cShared)return;const before=JSON.stringify(getList());reconcile({...cPublic,...cShared,...cOwned});syncPub();tryOpen();cloudInfo='Synced '+tstr();
   if(sheet==='hunts'&&!typing()&&JSON.stringify(getList())!==before)openSheet('hunts');else cloudUi()}
-async function cloudStart(){if(!fbOn())return;try{await loadFirebase()}catch(e){cloudInfo='Couldn’t load cloud sync — no signal? Your hunts are safe on this phone.';return}
+/* sign-in page: required for the app itself; hunters' map links (#h, #p) stay open */
+const wasIn=()=>{try{return localStorage.getItem('hunt-auth')==='1'}catch(e){return false}};
+function gate(show,msg){const g=document.getElementById('gate');if(!g)return;if(!show||view||!fbOn()){g.hidden=true;return}
+  g.hidden=false;const c=document.getElementById('gateCtx');c.hidden=!(pendingJoin||pendingOpen);c.textContent=pendingOpen?'Sign in to open the hunt that was shared with you. Use the Google account the invite was sent to.':pendingJoin?'Sign in to see the public hunts that were shared with you.':'';
+  document.getElementById('gateMsg').textContent=msg||'';if(sheet)closeSheet()}
+async function cloudStart(){if(!fbOn())return;if(!view&&!wasIn())gate(true,'Connecting…');
+  try{await loadFirebase()}catch(e){cloudInfo='Couldn’t load cloud sync — no signal? Your hunts are safe on this phone.';if(!view&&!wasIn())gate(true,'No connection. Signing in needs a signal the first time.');return}
+  if(!view&&!wasIn())gate(true,'');
   if(liveId){watchLive();return}
-  watchFollows();if(pendingJoin){const j=pendingJoin;pendingJoin='';setTimeout(()=>doJoin(j),900)}
+  watchFollows();
   fb.auth.getRedirectResult().catch(e=>{cloudInfo=fbErr(e)});
-  fb.auth.onAuthStateChanged(u=>{fbUser=u;authKnown=true;myPubId='';pubLast='';if(u)loadUserDoc();if(fbUnsub){fbUnsub();fbUnsub=null}if(fbUnsub2){fbUnsub2();fbUnsub2=null}cOwned=cShared=null;
+  fb.auth.onAuthStateChanged(u=>{fbUser=u;authKnown=true;try{u?localStorage.setItem('hunt-auth','1'):localStorage.removeItem('hunt-auth')}catch(e){}gate(!u);myPubId='';pubLast='';if(u){loadUserDoc();if(pendingJoin){const j=pendingJoin;pendingJoin='';setTimeout(()=>doJoin(j),1200)}}if(fbUnsub){fbUnsub();fbUnsub=null}if(fbUnsub2){fbUnsub2();fbUnsub2=null}cOwned=cShared=null;
     if(u){cloudInfo='Syncing…';const em=myEmail(),fail=e=>{cloudInfo=fbErr(e);cloudUi()};
       fbUnsub=fb.db.collection('hunts').where('owner','==',u.uid).onSnapshot(snap=>{const c={};snap.forEach(d=>{const x=d.data();
           c[d.id]={updated:+x.updated||0,planJson:x.planJson,role:'owner',ownerEmail:em,editors:x.editors||[],viewers:x.viewers||[],updatedBy:x.updatedBy||''}});cOwned=c;onCloud()},fail);
@@ -355,7 +404,7 @@ const GERR={RefererNotAllowedMapError:'This web address isn’t allowed by your 
   MissingKeyMapError:'No key reached Google. Paste it again in Hunt details.',
   ApiTargetBlockedMapError:'Your key’s API restrictions don’t include Maps JavaScript API. Edit the key and add it.',
   ExpiredKeyMapError:'This key has expired or was deleted. Make a new one in the Cloud console.'};
-let gerr='';const VER='Version 32';
+let gerr='';const VER='Version 34';
 function note(t){let n=$('#note');if(!n){n=document.createElement('div');n.id='note';n.style.cssText='position:fixed;z-index:1150;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 64px);max-width:520px;margin:auto;background:#fbfaf5;color:#16190f;border-left:7px solid #ff5a0a;border-radius:12px;padding:12px 14px;box-shadow:0 4px 18px #0008;font-size:15px';document.body.appendChild(n)}
   n.innerHTML=`<b>Google Maps didn’t work</b><div style="margin:4px 0 8px">${esc(t)}</div><div class="muted small" style="margin-bottom:8px">Showing the free Esri satellite map for now. ${esc(VER)}${gerr?' · Google’s code: '+esc(gerr):''} · page address: ${esc(location.protocol+'//'+location.host)}</div><button id="noteX">OK</button>`;
   $('#noteX').onclick=()=>n.remove()}
@@ -455,14 +504,15 @@ function peopleHTML(){const m=curMeta();if(!fbOn())return'<p class="muted small"
   if(!fbUser)return'<p class="muted small" style="margin:0">Sign in under <b>Hunts</b> to share this hunt with other Google accounts.</p>';
   if(m.role==='editor'||m.role==='viewer')return`<p class="muted small" style="margin:0">Shared with you by ${esc(m.ownerEmail)} · ${m.role==='editor'?'you can edit':'view only'}${m.updatedBy?' · last changed by '+esc(m.updatedBy):''}</p>`;
   const ed=m.editors||[],vw=m.viewers||[],all=[...ed.map(e=>[e,'editor']),...vw.map(e=>[e,'viewer'])],opt=r=>`<option value="editor"${r==='editor'?' selected':''}>Can edit</option><option value="viewer"${r==='viewer'?' selected':''}>View only</option>`;
-  return(all.length?all.map(([e,r])=>`<div class="row" style="cursor:default"><div class="t"><b style="overflow-wrap:anywhere">${esc(e)}</b></div><select data-prole="${esc(e)}" style="width:auto" aria-label="Access for ${esc(e)}">${opt(r)}</select><button data-prm="${esc(e)}" aria-label="Stop sharing with ${esc(e)}">✕</button></div>`).join('')
+  return(all.length?all.map(([e,r])=>`<div class="row" style="cursor:default"><div class="t"><b style="overflow-wrap:anywhere">${esc(friendName(e)||e)}</b>${friendName(e)?`<span class="muted small" style="overflow-wrap:anywhere">${esc(e)}</span>`:''}</div><button data-inv="${esc(e)}" data-ir="${r}" aria-label="Email an invite to ${esc(e)}" title="Email invite">✉</button><select data-prole="${esc(e)}" style="width:auto" aria-label="Access for ${esc(e)}">${opt(r)}</select><button data-prm="${esc(e)}" aria-label="Stop sharing with ${esc(e)}">✕</button></div>`).join('')
       :'<p class="muted small" style="margin:0 0 6px">Only you can see and change this hunt.</p>')+
-    `<div class="two" style="margin-top:8px"><input id="shE" type="email" inputmode="email" autocapitalize="off" spellcheck="false" placeholder="friend@gmail.com" aria-label="Google email to share with"><select id="shR" aria-label="Access">${opt('editor')}</select></div>
-    <div class="acts" style="margin-top:8px"><button class="go" data-padd>Share</button></div><p class="muted small" style="margin:6px 0 0">They sign in to this app with that Google account and the hunt appears under <b>Hunts</b>.</p>`}
+    `<div class="two" style="margin-top:8px"><input id="shE" type="email" inputmode="email" autocapitalize="off" spellcheck="false" placeholder="friend@gmail.com" aria-label="Google email to share with" list="frE"><datalist id="frE">${getFriends().filter(f=>f.email).map(f=>`<option value="${esc(f.email)}">${esc(f.name)}</option>`).join('')}</datalist><select id="shR" aria-label="Access">${opt('editor')}</select></div>
+    <label class="ck" style="margin:6px 0 0"><input type="checkbox" id="shI" checked> <span>Email them an invite</span></label>
+    <div class="acts" style="margin-top:4px"><button class="go" data-padd>Share</button></div><p class="muted small" style="margin:6px 0 0">They sign in to this app with that Google account and the hunt appears under <b>Hunts</b>.</p>`}
 async function peopleChange(fn,msg){const m=curMeta();let ed=[...(m.editors||[])],vw=[...(m.viewers||[])];[ed,vw]=fn(ed,vw);
-  try{await setPeople(ed,vw);toast(msg)}catch(e){toast(fbErr(e))}if(sheet==='hunt')openSheet('hunt')}
-let lastTab='list';const TABN={hunts:'Hunts',hunt:'Details',list:'Stands'};
-function tabsFor(){return view?['list']:isRO()?['hunts','list']:['hunts','hunt','list']}
+  let ok=false;try{await setPeople(ed,vw);toast(msg);ok=true}catch(e){toast(fbErr(e))}if(sheet==='hunt')openSheet('hunt');return ok}
+let lastTab='list';const TABN={hunts:'Hunts',hunt:'Details',list:'Stands',friends:'Friends'};
+function tabsFor(){return view?['list']:isRO()?['hunts','list','friends']:['hunts','hunt','list','friends']}
 let sheetMin=false;
 function setMin(on){sheetMin=on;const S=$('#sheet');S.classList.toggle('min',on);if(on)S.scrollTop=0;const b=S.querySelector('[data-min]');if(b){b.textContent=on?'▴':'▾';b.setAttribute('aria-label',on?'Expand panel':'Minimize panel')}}
 function closeSheet(){setMin(false);$('#sheet').classList.remove('open');sheet='';if(sel>=0||psel>=0||dsel>=0||ssel>=0){sel=-1;psel=-1;dsel=-1;ssel=-1;drawPins()}}
@@ -491,7 +541,7 @@ function openSheet(kind,i){const S=$('#sheet'),same=sheet===kind&&S.classList.co
       `<div class="mine" style="border-left-color:#d70015"><div class="muted small">Shot by</div><h2>${esc(s.hunter.trim()||'Unknown')}</h2>${s.note?`<div>${esc(s.note)}</div>`:''}</div>`:
       `<div class="seg" role="group" aria-label="Doe or buck"><button data-sk="doe" class="${s.kind==='doe'?'on':''}" aria-pressed="${s.kind==='doe'}">Doe</button><button data-sk="buck" class="${s.kind==='buck'?'on':''}" aria-pressed="${s.kind==='buck'}">Buck</button></div>
       ${s.kind==='buck'?`<div class="cnt"><span>Points</span><button data-sp="-1" aria-label="Fewer points">−</button><b id="sP">${s.points}</b><button data-sp="1" aria-label="More points">+</button></div>`:''}
-      <label for="sH">Shot by</label><input id="sH" list="roster" value="${esc(s.hunter)}" placeholder="Hunter’s name"><datalist id="roster">${names().map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
+      <label for="sH">Shot by</label><input id="sH" list="roster" value="${esc(s.hunter)}" placeholder="Hunter’s name"><datalist id="roster">${[...new Set([...names(),...getFriends().map(f=>f.name).filter(Boolean)])].map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
       <label for="sN">Note</label><input id="sN" value="${esc(s.note)}" placeholder="Recovered 80 yd north" maxlength="120">
       <p class="muted small">Drag the pin on the map to move it.</p>`)+
     `<div class="acts">${isRO()?'':'<button data-sdel>Delete</button>'}<button data-list>All stands &amp; paths</button></div>`}
@@ -506,14 +556,14 @@ function openSheet(kind,i){const S=$('#sheet'),same=sheet===kind&&S.classList.co
   if(kind==='pedit'){const q=plan.paths[i];if(!q)return closeSheet();psel=i;sel=-1;drawPins();const s=pStart(q),ci=PCOL.indexOf(q.color);
     h=`<div class="sh"><h2><span class="sw" style="background:${q.color};width:22px;height:22px;border-radius:50%"></span> ${isRO()?esc(pName(q,i)):'Walker path'}</h2>${X}</div>`+(isRO()?
       `<div class="mine"><div class="muted small">${esc(PNAMES[ci])} path</div><h2>${esc(q.hunter.trim()||'Open')}</h2><div class="muted small">${fmtD(plen(q))}${s&&plan.meet?' · starts '+esc(fromMeet(s)):''}</div></div>`:
-      `<div class="two"><div><label for="pN">Name</label><input id="pN" value="${esc(q.name)}" placeholder="Creek push" maxlength="40"></div><div><label for="pH">Walker</label><select id="pH"><option value="">— Open —</option>${names().map(x=>`<option value="${esc(x)}"${x===q.hunter.trim()?' selected':''}>${esc(x)}</option>`).join('')}<option value="__new">New name…</option></select><input id="pHn" placeholder="Walker’s name" maxlength="40" hidden style="margin-top:6px"></div></div>
+      `<div class="two"><div><label for="pN">Name</label><input id="pN" value="${esc(q.name)}" placeholder="Creek push" maxlength="40"></div><div><label for="pH">Walker</label><select id="pH">${hunterOptions(q.hunter.trim())}</select><input id="pHn" placeholder="Walker’s name" maxlength="40" hidden style="margin-top:6px"></div></div>
       <label>Color</label><div class="cols">${PCOL.map((c,k)=>`<button class="cb${c===q.color?' on':''}" data-col="${k}" style="background:${c}" aria-label="${PNAMES[k]}" title="${PNAMES[k]}"></button>`).join('')}</div>
       <p class="muted small">${q.pts.length} points · ${fmtD(plen(q))}${s&&plan.meet?' · starts '+esc(fromMeet(s)):''}<br>Drag the white dots on the map to reshape the path.</p>`)+
     `<div class="acts">${s?`<a class="btn go" href="${navURL(s)}" target="_blank" rel="noopener">Directions to start</a>`:''}${isRO()?'':'<button data-pext>Add points</button><button data-pdel>Delete</button>'}<button data-list>All stands &amp; paths</button></div>`}
   if(kind==='edit'){const s=plan.stands[i];sel=i;drawPins();
     h=`<div class="sh"><h2><span class="num" style="display:inline-grid;vertical-align:middle">${i+1}</span> Stand</h2>${X}</div>
     <label for="eN">Name</label><input id="eN" value="${esc(s.name)}" placeholder="Creek ladder" maxlength="40">
-    <div class="two"><div><label for="eH">Hunter</label><select id="eH"><option value="">— Open —</option>${names().map(x=>`<option value="${esc(x)}"${x===s.hunter.trim()?' selected':''}>${esc(x)}</option>`).join('')}<option value="__new">New name…</option></select><input id="eHn" placeholder="Hunter’s name" maxlength="40" hidden style="margin-top:6px"></div>
+    <div class="two"><div><label for="eH">Hunter</label><select id="eH">${hunterOptions(s.hunter.trim())}</select><input id="eHn" placeholder="Hunter’s name" maxlength="40" hidden style="margin-top:6px"></div>
     <div><label for="eO">Note</label><input id="eO" value="${esc(s.note)}" placeholder="Walk in from east" maxlength="80"></div></div>
     <p class="muted small">${r5(s.lat)}, ${r5(s.lng)}${plan.meet?' · '+esc(fromMeet(s)):''}<br>Drag the pin on the map to move it.</p>
     <div class="acts"><a class="btn go" href="${navURL(s)}" target="_blank" rel="noopener">Directions</a><button data-move>Move pin</button><button data-del>Delete</button><button data-list>All stands</button></div>`}
@@ -547,6 +597,11 @@ function openSheet(kind,i){const S=$('#sheet'),same=sheet===kind&&S.classList.co
     <div class="acts"><button data-backup>Download backup</button><label class="btn" style="margin:0;color:var(--ink);font-size:16px">Restore backup<input type="file" id="rf" accept=".json,application/json" hidden></label></div>
     <label>Cloud sync</label><p class="muted small" id="cloudS" style="margin:0 0 6px">${esc(cloudStatus())}</p>
 `}
+  if(kind==='friends'){const f=getFriends(),own=!isRO()&&(!curMeta().role||curMeta().role==='owner')&&fbUser,ed=fEdit>=0?f[fEdit]:null;
+    h=`<div class="sh"><h2>Friends (${f.length})</h2>${X}</div><p class="muted small" style="margin:0 0 6px">People you hunt with. Their names show up when you assign stands and paths, and their emails when you share a hunt.${fbUser?' Saved to your account.':' Sign in to keep them on all your devices.'}</p>`+
+      (f.length?f.map((x,i)=>`<div class="row" style="cursor:default"><div class="t"><b>${esc(x.name||x.email)}</b><span class="muted small" style="overflow-wrap:anywhere">${esc(x.email||'No email')}</span></div>${x.email&&own?`<button data-fshare="${i}">Share hunt</button>`:''}<button data-fedit="${i}" aria-label="Edit ${esc(x.name||x.email)}">✎</button></div>`).join(''):'<p class="muted">No friends yet. Add the people you hunt with below.</p>')+
+      `<label>${ed?'Edit friend':'Add a friend'}</label><div class="two"><input id="fN" placeholder="Name" maxlength="40" value="${esc(ed?ed.name:'')}" aria-label="Name"><input id="fE" type="email" inputmode="email" autocapitalize="off" spellcheck="false" placeholder="Google email (optional)" maxlength="80" value="${esc(ed?ed.email:'')}" aria-label="Email"></div>
+      <div class="acts" style="margin-top:8px"><button class="go" data-fsave>${ed?'Save':'Add friend'}</button>${ed?'<button data-fcancel>Cancel</button><button data-fdel>Delete</button>':''}</div>`}
   if(kind==='ios'){const share='<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" style="vertical-align:-5px"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5M5 11v9h14v-9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     h=`<div class="sh"><h2>Install on iPhone</h2>${X}</div>
     <ol style="margin:4px 0 0;padding-left:22px;line-height:1.7">
@@ -606,11 +661,19 @@ $('#sheet').addEventListener('click',e=>{const b=e.target.closest('button,[data-
   if(d.tab)return openSheet(d.tab);
   if('padd' in d){const em=($('#shE').value||'').trim().toLowerCase(),r=$('#shR').value;if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em))return toast('Enter a full email address');
     if(em===myEmail())return toast('That’s you — you already own this hunt');const m=curMeta();if((m.editors||[]).length+(m.viewers||[]).length>=20&&![...(m.editors||[]),...(m.viewers||[])].includes(em))return toast('20 people is the limit');
-    return peopleChange((ed,vw)=>r==='editor'?[[...ed.filter(x=>x!==em),em],vw.filter(x=>x!==em)]:[ed.filter(x=>x!==em),[...vw.filter(x=>x!==em),em]],`Shared with ${em}`)}
+    const inv=!!($('#shI')&&$('#shI').checked);addFriend('',em);
+    return peopleChange((ed,vw)=>r==='editor'?[[...ed.filter(x=>x!==em),em],vw.filter(x=>x!==em)]:[ed.filter(x=>x!==em),[...vw.filter(x=>x!==em),em]],`Shared with ${em}`).then(ok=>{if(ok&&inv)inviteEmail(em,r)})}
+  if(d.inv)return inviteEmail(d.inv,d.ir);
   if(d.prm){if(b.textContent!=='Remove?'){b.textContent='Remove?';return}const em=d.prm;return peopleChange((ed,vw)=>[ed.filter(x=>x!==em),vw.filter(x=>x!==em)],`Stopped sharing with ${em}`)}
   if('noios' in d){try{localStorage.setItem('hunt-noios','1')}catch(x){}$('#bInstall').hidden=true;closeSheet();toast('You can still install from Safari’s Share menu anytime');return}
+  if('fsave' in d){const n=($('#fN').value||'').trim().slice(0,40),em=($('#fE').value||'').trim().toLowerCase().slice(0,80);if(!n&&!em)return toast('Enter a name or an email');if(em&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em))return toast('Enter a full email address');
+    let f=getFriends();if(fEdit>=0&&f[fEdit])f.splice(fEdit,1);if(em&&f.some(x=>x.email===em))f=f.filter(x=>x.email!==em);f.push({name:n,email:em});putFriends(f);toast(fEdit>=0?'Friend saved':`Added ${n||em}`);fEdit=-1;return openSheet('friends')}
+  if(d.fedit!=null){fEdit=+d.fedit;openSheet('friends');const n=$('#fN');if(n){n.focus();n.scrollIntoView({block:'center'})}return}
+  if('fcancel' in d){fEdit=-1;return openSheet('friends')}
+  if('fdel' in d){if(b.textContent!=='Tap again to delete'){b.textContent='Tap again to delete';return}const f=getFriends();f.splice(fEdit,1);putFriends(f);fEdit=-1;toast('Friend removed');return openSheet('friends')}
+  if(d.fshare!=null){const x=getFriends()[+d.fshare];if(!x)return;openSheet('hunt');const e=$('#shE');if(e){e.value=x.email;e.scrollIntoView({block:'center'});const s=$('#shR');s&&s.focus()}return}
   if(d.unf){if(b.textContent!=='Unfollow?'){b.textContent='Unfollow?';return}saveFollows(getFollows().filter(x=>x.id!==d.unf));delete pubIndex[d.unf];watchPubHunts();toast('Unfollowed');return openSheet(sheet)}
-  if('signin' in d)return cloudSignIn();if('signout' in d){fb&&fb.auth.signOut();closeSheet();toast('Signed out — your hunts stay on this phone');return}
+  if('signin' in d)return cloudSignIn();if('signout' in d){fb&&fb.auth.signOut();closeSheet();return}
   if('new' in d)return newHunt(false);if('dup' in d)return openSheet('copy');
   if('docopy' in d){const c=id=>{const e=document.getElementById(id);return!!(e&&e.checked)};return newHunt(true,{title:($('#cT').value||'').trim(),hunters:c('cH'),stands:c('cS'),paths:c('cP'),people:c('cE'),deer:c('cD'),shots:c('cK')})}if('backup' in d)return backup();if('hunts' in d)return openSheet('hunts');
   if('min' in d)return setMin(!sheetMin);
@@ -644,13 +707,15 @@ $('#sheet').addEventListener('change',e=>{const t=e.target;
   if(t.id==='eHn'&&plan.stands[sel]){const nm=t.value.trim();if(!nm)return;plan.stands[sel].hunter=nm;if(!plan.roster.some(x=>x.toLowerCase()===nm.toLowerCase())&&plan.roster.length<MAX)plan.roster.push(nm)}
   if(t.id==='eH'&&plan.stands[sel]&&!t.value){save();drawPins();return}
   if((t.id==='eH'&&plan.stands[sel])||(t.id==='eHn'&&plan.stands[sel])||(t.id==='pH'&&plan.paths[psel])||(t.id==='pHn'&&plan.paths[psel])){const name=t.value.trim();if(!name)return;const key=name.toLowerCase(),moved=[];
+    if(!plan.roster.some(x=>x.toLowerCase()===key)&&plan.roster.length<MAX)plan.roster.push(name);if(t.id==='eHn'||t.id==='pHn')addFriend(name,'');
     plan.stands.forEach((s,k)=>{if(!((t.id==='eH'||t.id==='eHn')&&k===sel)&&s.hunter.trim().toLowerCase()===key){s.hunter='';moved.push(`stand #${k+1} ${sName(s,k)}`)}});
     plan.paths.forEach((q,k)=>{if(!((t.id==='pH'||t.id==='pHn')&&k===psel)&&q.hunter.trim().toLowerCase()===key){q.hunter='';moved.push(pName(q,k))}});
     if(moved.length){save();drawPins();toast(`${name} moved here — ${moved.join(', ')} ${moved.length>1?'are':'is'} now open`)}
     if(t.id==='eHn'){save();drawPins();openSheet('edit',sel)}else if(t.id==='pHn'){save();drawPins();openSheet('pedit',psel)}else{save();drawPins()}return}
   const pr=e.target.dataset&&e.target.dataset.prole;if(pr){const r=e.target.value;peopleChange((ed,vw)=>r==='editor'?[[...ed.filter(x=>x!==pr),pr],vw.filter(x=>x!==pr)]:[ed.filter(x=>x!==pr),[...vw.filter(x=>x!==pr),pr]],r==='editor'?`${pr} can now edit`:`${pr} can now only view`);return}
   if(e.target.id==='hK')toast('Reload the page to switch to Google Maps')});
-$('#bHunt').onclick=()=>{const t=tabsFor();if(sheet&&t.includes(sheet))return closeSheet();openSheet(t.includes(lastTab)?lastTab:'list')};$('#bAcct').onclick=()=>{if(!fbUser)return cloudSignIn();if(sheet==='acct')return closeSheet();openSheet('acct')};
+$('#bHunt').onclick=()=>{const t=tabsFor();if(sheet&&t.includes(sheet))return closeSheet();openSheet(t.includes(lastTab)?lastTab:'list')};$('#gateIn').onclick=()=>{if(!fb){gate(true,'Still connecting — check your signal and try again.');return}document.getElementById('gateMsg').textContent='Opening Google sign-in…';cloudSignIn()};
+$('#bAcct').onclick=()=>{if(!fbUser)return cloudSignIn();if(sheet==='acct')return closeSheet();openSheet('acct')};
 $('#bShare').onclick=()=>view?openSheet('mine'):openSheet('share');
 $('#bAdd').onclick=()=>{if(mode==='add'&&moving<0)return finishMode(true);if(mode!=='idle')finishMode(false);if(plan.stands.length>=MAX)return toast('20 stands is the limit');setMode('add')};
 $('#bPath').onclick=()=>{if(mode==='path')return finishMode(true);if(mode!=='idle')finishMode(false);if(plan.paths.length>=MAX)return toast('20 paths is the limit');const used=plan.paths.map(q=>q.color);
@@ -708,7 +773,7 @@ if('serviceWorker' in navigator&&window.isSecureContext&&location.protocol==='ht
 
 load();cloudStart();
 if(view){$('#bShare').textContent='My stand';$('#bAdd').hidden=true}head();startMap();
-if(view)setTimeout(()=>openSheet('mine'),400);else if(!plan.stands.length)setTimeout(()=>toast('Zoom to your land, tap + Stand, then tap each stand spot'),900);
+if(view)setTimeout(()=>openSheet('mine'),400);else if(!plan.stands.length)setTimeout(()=>{if(document.getElementById('gate').hidden)toast('Zoom to your land, tap + Stand, then tap each stand spot')},1500);
 }
 </script>
 </body></html>
