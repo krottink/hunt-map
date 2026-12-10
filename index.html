@@ -426,7 +426,7 @@ const GERR={RefererNotAllowedMapError:'This web address isn’t allowed by your 
   MissingKeyMapError:'No key reached Google. Paste it again in Hunt details.',
   ApiTargetBlockedMapError:'Your key’s API restrictions don’t include Maps JavaScript API. Edit the key and add it.',
   ExpiredKeyMapError:'This key has expired or was deleted. Make a new one in the Cloud console.'};
-let gerr='';const VER='Version 42';
+let gerr='';const VER='Version 43';
 function note(t){let n=$('#note');if(!n){n=document.createElement('div');n.id='note';n.style.cssText='position:fixed;z-index:1150;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 64px);max-width:520px;margin:auto;background:#fbfaf5;color:#16190f;border-left:7px solid #ff5a0a;border-radius:12px;padding:12px 14px;box-shadow:0 4px 18px #0008;font-size:15px';document.body.appendChild(n)}
   n.innerHTML=`<b>Google Maps didn’t work</b><div style="margin:4px 0 8px">${esc(t)}</div><div class="muted small" style="margin-bottom:8px">Showing the free Esri satellite map for now. ${esc(VER)}${gerr?' · Google’s code: '+esc(gerr):''} · page address: ${esc(location.protocol+'//'+location.host)}</div><button id="noteX">OK</button>`;
   $('#noteX').onclick=()=>n.remove()}
@@ -531,10 +531,11 @@ function groupHTML(g){const x=getGroups()[g];if(!x)return'<p class="muted">That 
 function acctGroupsHTML(){const gs=getGroups(),ids=myGroups.filter(g=>gs[g]),cg=curGroup();
   return`<label for="aG">Hunt group</label><select id="aG"><option value="me"${cg?'':' selected'}>Just me</option>${ids.map(g=>`<option value="${esc(g)}"${g===cg?' selected':''}>${esc(gs[g].name)}</option>`).join('')}</select>
   <p class="muted small" style="margin:4px 0 0">${cg?`Hunts, Details, Stands and Hunters all show <b>${esc(gName(cg))}</b>. Everyone in it can edit its hunts and hunters.`:'Hunts and hunters only you can see.'}</p>
-  ${cg?`<div class="acts" style="margin-top:6px"><button data-gopen="${esc(cg)}">Group people &amp; invite link</button></div>`:''}
+  <div class="acts" style="margin-top:6px">${cg?`<button data-gopen="${esc(cg)}">Group info</button>`:'<button data-ghunters>Hunters</button>'}</div>
   <label for="gNew">Start a new group</label><div class="two"><input id="gNew" placeholder="Group name" maxlength="40"><button class="go" data-gnew>Create group</button></div>`}
-let lastTab='list';const TABN={hunts:'Hunts',hunt:'Details',list:'Stands',friends:'Hunters'};
-function tabsFor(){return view?['list']:isRO()?['hunts','list','friends']:['hunts','hunt','list','friends']}
+let lastTab='list';const TABN={hunts:'Hunts',hunt:'Details',list:'Stands',group:'Info',friends:'Hunters'};
+/* map panel tabs; the group page has its own Info / Hunters tabs */
+function tabsFor(kind){if(kind==='group'||(kind==='friends'&&gEdit&&gEdit===curGroup()))return['group','friends'];return view?['list']:isRO()?['hunts','list']:['hunts','hunt','list']}
 let sheetMin=false;
 function setMin(on){sheetMin=on;const S=$('#sheet');S.classList.toggle('min',on);if(on)S.scrollTop=0;const b=S.querySelector('[data-min]');if(b){b.textContent=on?'▴':'▾';b.setAttribute('aria-label',on?'Expand panel':'Minimize panel')}}
 function closeSheet(){setMin(false);$('#sheet').classList.remove('open');sheet='';if(sel>=0||psel>=0||dsel>=0||ssel>=0){sel=-1;psel=-1;dsel=-1;ssel=-1;drawPins()}}
@@ -645,7 +646,7 @@ function openSheet(kind,i){const S=$('#sheet'),same=sheet===kind&&S.classList.co
     plan.paths.map((q,pk)=>[q,pk]).filter(([q])=>my&&q.hunter.trim()===my).map(([q,pk])=>{const st=pStart(q);return`<div class="mine" style="border-left-color:${q.color}"><div class="muted small">${esc(my)}, you’re walking</div><h2>${esc(pName(q,pk))}</h2><div class="muted small">${fmtD(plen(q))}${st&&plan.meet?' · starts '+esc(fromMeet(st)):''}</div></div>
       <div class="acts">${st?`<a class="btn go" href="${navURL(st)}" target="_blank" rel="noopener">Directions to start</a>`:''}<button data-pgo="${pk}">Show path</button></div>`}).join('')+
     `<div class="acts"><button data-list>All stands</button><button data-copyplan>Edit my own copy</button></div>`}
-  const tb=tabsFor();if(tb.length>1&&tb.includes(kind)){lastTab=kind;
+  const tb=tabsFor(kind);if(tb.length>1&&tb.includes(kind)){if(tb.includes('hunts'))lastTab=kind;
     h=`<div class="tabs" role="tablist">${tb.map(t=>`<button role="tab" data-tab="${t}" class="${t===kind?'on':''}" aria-selected="${t===kind}">${TABN[t]}</button>`).join('')}${X}</div>`+h.replace(X,'')}
   if(kind==='edit'||kind==='pedit'||kind==='dedit'||kind==='sedit')h=h.replace(X,`<span class="end"><button data-min aria-label="${sheetMin?'Expand panel':'Minimize panel'}">${sheetMin?'▴':'▾'}</button>${X}</span>`);
   S.innerHTML=h;S.classList.add('open');S.scrollTop=sheetMin?0:keep}
@@ -676,7 +677,7 @@ $('#sheet').addEventListener('click',e=>{const b=e.target.closest('button,[data-
   if('offclr' in d){if(b.textContent!=='Tap again to clear'){b.textContent='Tap again to clear';return}('caches' in window?caches.delete('hsm-tiles'):Promise.resolve()).then(()=>{try{localStorage.removeItem('hunt-off')}catch(e){}toast('Saved map cleared');openSheet('hunt')});return}
   if(d.tab)return openSheet(d.tab);
   if(d.gopen){gEdit=d.gopen;return openSheet('group',d.gopen)}
-  if('acct' in d)return openSheet('acct');
+  if('acct' in d)return openSheet('acct');if('ghunters' in d){gEdit='';return openSheet('friends')}
   if('gnew' in d){const n=($('#gNew').value||'').trim().slice(0,40);if(!n)return toast('Type a name for the group');if(!fbUser)return cloudSignIn();b.disabled=true;
     newGroup(n).then(g=>{gEdit=g;setTimeout(()=>{setActive(g);toast(`Started ${n}. Copy the invite link and send it to your group.`);openSheet('group',g)},700)}).catch(e=>{b.disabled=false;toast(fbErr(e))});return}
   if('gshare' in d){const u=inviteLink(gEdit);if(u&&navigator.share)navigator.share({title:'Join '+gName(gEdit),text:`Join my hunt group “${gName(gEdit)}” on Stand Map:`,url:u}).catch(()=>{});return}
