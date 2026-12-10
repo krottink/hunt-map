@@ -54,6 +54,7 @@ label{display:block;font-size:14px;font-weight:600;color:var(--mute);margin:10px
 .ck{display:flex;gap:12px;align-items:center;color:var(--ink);font-size:16px;font-weight:500;margin:4px 0;min-height:44px;cursor:pointer}.ck input{width:24px;height:24px;min-height:24px;flex:none;accent-color:#ff5a0a}.ck input:disabled+span{opacity:.5}
 @media(min-width:760px){#sheet{left:auto;right:12px;bottom:12px;top:auto;width:400px;border-radius:18px;max-height:75vh}}
 .sh{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px}
+.sh .back{flex:none;min-height:40px;padding:0 12px;font-weight:700}.sh h2.mid{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sh h2{font-size:28px}
 .row{display:flex;gap:10px;align-items:center;padding:10px 4px;border-bottom:1px solid var(--line);cursor:pointer}
 .row .t{flex:1}.row .t b{display:block}
@@ -211,7 +212,7 @@ function load(){const op=location.hash.match(/^#open=([0-9a-f]{20,})/);if(op){pe
   const e=l.find(x=>x.id===id)||l[0];
   if(e){setCur(e.id);plan=norm(e.plan)}else{setCur(rid());plan=blank()}}
 function refresh(fit){sel=-1;moving=-1;if(mode!=='idle')setMode('idle');head();drawPins();if(fit&&M&&allPts().length)M.fit(allPts())}
-function openHunt(id){save();const e=getList().find(x=>x.id===id);if(!e)return;setCur(id);plan=norm(e.plan);refresh(true);toast('Opened '+plan.title);openSheet('hunts')}
+function openHunt(id){save();const e=getList().find(x=>x.id===id);if(!e)return;setCur(id);plan=norm(e.plan);refresh(true);toast('Opened '+plan.title);openSheet('list')}
 const today=()=>{const d=new Date();return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
 function newHunt(copy,o){o={hunters:true,stands:true,paths:true,deer:false,shots:false,...(o||{})};save();const p=copy?norm(JSON.parse(JSON.stringify(plan))):blank();
   if(copy){p.title=(o.title||plan.title+' (copy)').slice(0,60);p.pub=false;if(!o.stands)p.stands=[];if(!o.paths)p.paths=[];if(!o.deer)p.deer=[];if(!o.shots)p.shots=[];if(!o.hunters){p.roster=[];p.stands.forEach(s=>s.hunter='');p.paths.forEach(q=>q.hunter='')}}
@@ -302,7 +303,7 @@ function watchGroups(ids){ids=[...new Set(ids.filter(x=>/^[A-Za-z0-9]{10,}$/.tes
       ref.collection('members').onSnapshot(s=>{const m=[];s.forEach(d=>{const x=d.data()||{};m.push({uid:d.id,name:String(x.name||'').slice(0,40),email:String(x.email||'')})});const gs=getGroups();gs[g]={...(gs[g]||{}),members:m};putGroups(gs);grpChanged()},lost),
       ref.collection('hunts').onSnapshot(s=>{const c={};s.forEach(d=>{const x=d.data()||{};c[d.id]={updated:+x.updated||0,planJson:x.planJson,group:g,updatedBy:x.updatedBy||''}});cGroups[g]=c;onCloud()},lost)]});
   onCloud();grpChanged()}
-function grpChanged(){if(usersReady&&ensureActive()&&sheet&&!typing())openSheet(sheet);head();if(sheet&&['friends','group','hunts','hunt','acct','edit','pedit'].includes(sheet)&&!typing()&&!(sheet==='edit'||sheet==='pedit'))openSheet(sheet,sheet==='group'?gEdit:undefined)}
+function grpChanged(){if(usersReady&&ensureActive()&&sheet&&!typing())openSheet(sheet);head();if(sheet&&['friends','group','hunts','list','acct','edit','pedit'].includes(sheet)&&!typing()&&!(sheet==='edit'||sheet==='pedit'))openSheet(sheet,sheet==='group'?gEdit:undefined)}
 function leftGroup(g,kicked){if(!myGroups.includes(g))return;const nm=gName(g),ids=myGroups.filter(x=>x!==g);
   if(fbUser)fb.db.collection('users').doc(fbUser.uid).set({groups:ids},{merge:true}).catch(()=>{});
   const wasActive=curGroup()===g,l=getList().filter(x=>x.group!==g);putList(l);
@@ -426,7 +427,7 @@ const GERR={RefererNotAllowedMapError:'This web address isn’t allowed by your 
   MissingKeyMapError:'No key reached Google. Paste it again in Hunt details.',
   ApiTargetBlockedMapError:'Your key’s API restrictions don’t include Maps JavaScript API. Edit the key and add it.',
   ExpiredKeyMapError:'This key has expired or was deleted. Make a new one in the Cloud console.'};
-let gerr='';const VER='Version 43';
+let gerr='';const VER='Version 44';
 function note(t){let n=$('#note');if(!n){n=document.createElement('div');n.id='note';n.style.cssText='position:fixed;z-index:1150;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 64px);max-width:520px;margin:auto;background:#fbfaf5;color:#16190f;border-left:7px solid #ff5a0a;border-radius:12px;padding:12px 14px;box-shadow:0 4px 18px #0008;font-size:15px';document.body.appendChild(n)}
   n.innerHTML=`<b>Google Maps didn’t work</b><div style="margin:4px 0 8px">${esc(t)}</div><div class="muted small" style="margin-bottom:8px">Showing the free Esri satellite map for now. ${esc(VER)}${gerr?' · Google’s code: '+esc(gerr):''} · page address: ${esc(location.protocol+'//'+location.host)}</div><button id="noteX">OK</button>`;
   $('#noteX').onclick=()=>n.remove()}
@@ -535,15 +536,19 @@ function acctGroupsHTML(){const gs=getGroups(),ids=myGroups.filter(g=>gs[g]),cg=
   <label for="gNew">Start a new group</label><div class="two"><input id="gNew" placeholder="Group name" maxlength="40"><button class="go" data-gnew>Create group</button></div>`}
 let lastTab='list';const TABN={hunts:'Hunts',hunt:'Details',list:'Stands',group:'Info',friends:'Hunters'};
 /* map panel tabs; the group page has its own Info / Hunters tabs */
-function tabsFor(kind){if(kind==='group'||(kind==='friends'&&gEdit&&gEdit===curGroup()))return['group','friends'];return view?['list']:isRO()?['hunts','list']:['hunts','hunt','list']}
+function tabsFor(kind){if(kind==='group'||(kind==='friends'&&gEdit&&gEdit===curGroup()))return['group','friends'];return[]}
 let sheetMin=false;
 function setMin(on){sheetMin=on;const S=$('#sheet');S.classList.toggle('min',on);if(on)S.scrollTop=0;const b=S.querySelector('[data-min]');if(b){b.textContent=on?'▴':'▾';b.setAttribute('aria-label',on?'Expand panel':'Minimize panel')}}
 function closeSheet(){setMin(false);$('#sheet').classList.remove('open');sheet='';if(sel>=0||psel>=0||dsel>=0||ssel>=0){sel=-1;psel=-1;dsel=-1;ssel=-1;drawPins()}}
 function openEdit(i){openSheet('edit',i)}
-function openSheet(kind,i){const S=$('#sheet'),same=sheet===kind&&S.classList.contains('open'),keep=same?S.scrollTop:0;const ed=k=>k==='edit'||k==='pedit'||k==='dedit'||k==='sedit';if(!(ed(sheet)&&ed(kind)&&S.classList.contains('open')))setMin(false);sheet=kind;delArm=-1;let h='';
+function openSheet(kind,i){if(kind==='hunt')kind='list';const S=$('#sheet'),same=sheet===kind&&S.classList.contains('open'),keep=same?S.scrollTop:0;const ed=k=>k==='edit'||k==='pedit'||k==='dedit'||k==='sedit';if(!(ed(sheet)&&ed(kind)&&S.classList.contains('open')))setMin(false);sheet=kind;delArm=-1;let h='';
   const X='<button data-x aria-label="Close">✕</button>';
   if(kind==='list'){const n=plan.stands.length;
-    h=`<div class="sh"><h2>Stands (${n}/${MAX})</h2>${X}</div>`+(n?plan.stands.map((s,i)=>`<div class="row" data-go="${i}"><span class="num">${i+1}</span><div class="t"><b>${esc(sName(s,i))}</b><span class="${s.hunter.trim()?'':'opn'}">${esc(s.hunter.trim()||'Open')}</span></div><span class="muted small">${esc(fromMeet(s))}</span></div>`).join('')
+    h=(isRO()?`<div class="sh"><h2>Stands (${n}/${MAX})</h2>${X}</div>`:
+      `<div class="sh"><button class="back" data-hunts aria-label="Back to hunts">‹ Hunts</button><h2 class="mid">${esc(plan.title)}</h2>${X}</div>
+      <label for="hT">Hunt name</label><input id="hT" value="${esc(plan.title)}" maxlength="60">
+      <div class="two"><div><label for="hD">Date</label><input id="hD" type="date" value="${esc(plan.date)}"></div><div><label for="hW">Wind from</label><select id="hW">${DIRS.map(d=>`<option value="${d}"${d===plan.wind?' selected':''}>${d||'—'}</option>`).join('')}</select></div></div>
+      <h2 class="sec">Stands (${n}/${MAX})</h2>`)+(n?plan.stands.map((s,i)=>`<div class="row" data-go="${i}"><span class="num">${i+1}</span><div class="t"><b>${esc(sName(s,i))}</b><span class="${s.hunter.trim()?'':'opn'}">${esc(s.hunter.trim()||'Open')}</span></div><span class="muted small">${esc(fromMeet(s))}</span></div>`).join('')
       :`<p class="muted">${isRO()?'No stands in this plan.':'Tap <b>+ Stand</b>, then tap the map where each stand is.'}</p>`);
     if(!isRO()){const ns=plan.stands.map(s=>s.hunter.trim()).filter(Boolean),w=[],dup=[...new Set(ns.filter((x,j)=>ns.indexOf(x)!==j))],placedLc=[...ns,...plan.paths.map(q=>q.hunter.trim())].map(x=>x.toLowerCase()),un=availNames().filter(x=>!placedLc.includes(x.toLowerCase()));
       if(dup.length)w.push('On two stands: '+dup.join(', '));if(un.length)w.push('Available, not placed yet: '+un.join(', '));
@@ -558,7 +563,13 @@ function openSheet(kind,i){const S=$('#sheet'),same=sheet===kind&&S.classList.co
   if(kind==='list'){const ns=plan.shots.length;
     if(ns||!isRO()){const bk=plan.shots.filter(s=>s.kind==='buck').length;h+=`<h2 class="sec">Deer shot (${ns})</h2>`+(ns?`<p class="small" style="margin:0 0 4px"><b>Total:</b> ${esc(plural(ns-bk,'doe','does')+' · '+plural(bk,'buck','bucks'))}</p>`+
       plan.shots.map((s,k)=>`<div class="row" data-sgo="${k}"><span class="shotic">${shotIcon(s)}</span><div class="t"><b>${esc(shotText(s))}</b><span class="${s.hunter.trim()?'':'opn'}">${esc(s.hunter.trim()?'Shot by '+s.hunter.trim():'Who shot it?')}</span>${s.note?`<span class="muted small" style="display:block">${esc(s.note)}</span>`:''}</div></div>`).join('')
-      :'<p class="muted">Tap <b>+ Shot</b>, then tap where a deer was taken.</p>')}}
+      :'<p class="muted">Tap <b>+ Shot</b>, then tap where a deer was taken.</p>')}
+    if(!isRO())h+=`<h2 class="sec">Map</h2>
+    ${GOOGLE_KEY?'':`<label for="hK">Google Maps API key (optional)</label><input id="hK" value="${esc((()=>{try{return localStorage.getItem('hunt-gkey')||''}catch(e){return''}})())}" placeholder="Leave blank for free Esri satellite">`}
+    <div class="acts"><button data-wipe>Clear all stands &amp; paths</button></div>
+    <label>Offline map</label><p class="muted small" id="offS" style="margin:0 0 6px">${esc(offInfo())}</p>
+    <div class="acts" style="margin-top:0"><button class="go" data-off>Save map for offline</button><button data-offclr>Clear saved map</button></div>
+    <p class="muted small">${esc(VER)} · map: ${M?(M.kind==='g'?'Google':'Esri (free)'):'loading'}</p>`}
   if(kind==='sedit'){const s=plan.shots[i];if(!s)return closeSheet();ssel=i;sel=psel=dsel=-1;drawPins();
     h=`<div class="sh"><h2><span class="shotic">${shotIcon(s)}</span> ${esc(shotText(s))}</h2>${X}</div>`+(isRO()?
       `<div class="mine" style="border-left-color:#d70015"><div class="muted small">Shot by</div><h2>${esc(s.hunter.trim()||'Unknown')}</h2>${s.note?`<div>${esc(s.note)}</div>`:''}</div>`:
@@ -590,14 +601,6 @@ function openSheet(kind,i){const S=$('#sheet'),same=sheet===kind&&S.classList.co
     <div><label for="eO">Note</label><input id="eO" value="${esc(s.note)}" placeholder="Walk in from east" maxlength="80"></div></div>
     <p class="muted small">${r5(s.lat)}, ${r5(s.lng)}${plan.meet?' · '+esc(fromMeet(s)):''}<br>Drag the pin on the map to move it.</p>
     <div class="acts"><a class="btn go" href="${navURL(s)}" target="_blank" rel="noopener">Directions</a><button data-move>Move pin</button><button data-del>Delete</button><button data-list>All stands</button></div>`}
-  if(kind==='hunt'){h=`<div class="sh"><h2>Hunt details</h2>${X}</div>
-    <label for="hT">Hunt name</label><input id="hT" value="${esc(plan.title)}" maxlength="60">
-    <div class="two"><div><label for="hD">Date</label><input id="hD" type="date" value="${esc(plan.date)}"></div><div><label for="hW">Wind from</label><select id="hW">${DIRS.map(d=>`<option value="${d}"${d===plan.wind?' selected':''}>${d||'—'}</option>`).join('')}</select></div></div>
-    ${GOOGLE_KEY?'':`<label for="hK">Google Maps API key (optional)</label><input id="hK" value="${esc((()=>{try{return localStorage.getItem('hunt-gkey')||''}catch(e){return''}})())}" placeholder="Leave blank for free Esri satellite">`}
-    <div class="acts"><button data-wipe>Clear all stands &amp; paths</button></div>
-    <label>Offline map</label><p class="muted small" id="offS" style="margin:0 0 6px">${esc(offInfo())}</p>
-    <div class="acts" style="margin-top:0"><button class="go" data-off>Save map for offline</button><button data-offclr>Clear saved map</button></div>
-    <p class="muted small">${esc(VER)} · map: ${M?(M.kind==='g'?'Google':'Esri (free)'):'loading'}</p>`}
   if(kind==='share'){const live=!!fbUser;if(live)cloudFlush();const g=groupText(),link=location.href.split('#')[0]+(live?'#h='+(curGroup()?curGroup()+'.':'')+curId:'#p='+enc(plan)),file=location.protocol==='file:';
     h=`<div class="sh"><h2>Text the crew</h2>${X}</div><p class="muted small" style="margin:0">Each link opens that stand in Google Maps. Hunters need nothing installed.</p>
     <textarea id="gt" readonly>${esc(g)}</textarea><div class="acts"><button class="go" data-copy="gt">Copy group text</button>${navigator.share?'<button data-native>Share…</button>':''}</div>
@@ -660,7 +663,7 @@ async function copy(id,b){const t=$('#'+id),old=b.textContent;try{await navigato
 
 $('#sheet').addEventListener('click',e=>{const b=e.target.closest('button,[data-go],[data-open],[data-pgo],[data-dgo],[data-sgo],[data-gopen]');if(!b)return;const d=b.dataset;
   if(d.rm){if(b.textContent!=='Delete?'){b.textContent='Delete?';return}delHunt(d.rm);return}
-  if(d.open){if(d.open!==curId)openHunt(d.open);else openSheet('hunt');return}
+  if(d.open){if(d.open!==curId)openHunt(d.open);else openSheet('list');return}
   if(d.sgo!=null){const k=+d.sgo,s=plan.shots[k];if(s&&M)M.go(s,16);ssel=k;openSheet('sedit',k);return}
   if(d.sk){const s=plan.shots[ssel];if(!s||isRO())return;s.kind=d.sk==='buck'?'buck':'doe';save();drawPins();return openSheet('sedit',ssel)}
   if(d.sp){const s=plan.shots[ssel];if(!s||isRO())return;s.points=cnt(s.points+(+d.sp||0));save();const el=document.getElementById('sP');if(el)el.textContent=s.points;const t=document.querySelector('#sheet .sh h2');if(t)t.lastChild.textContent=' '+shotText(s);drawPins();return}
@@ -735,7 +738,7 @@ $('#sheet').addEventListener('change',e=>{const t=e.target;
     if(moved.length){save();drawPins();toast(`${name} moved here — ${moved.join(', ')} ${moved.length>1?'are':'is'} now open`)}
     if(t.id==='eHn'){save();drawPins();openSheet('edit',sel)}else if(t.id==='pHn'){save();drawPins();openSheet('pedit',psel)}else{save();drawPins()}return}
   if(e.target.id==='hK')toast('Reload the page to switch to Google Maps')});
-$('#bHunt').onclick=()=>{const t=tabsFor();if(sheet&&t.includes(sheet))return closeSheet();openSheet(t.includes(lastTab)?lastTab:'list')};$('#gateIn').onclick=()=>{if(!fb){gate(true,'Still connecting — check your signal and try again.');return}document.getElementById('gateMsg').textContent='Opening Google sign-in…';cloudSignIn()};
+$('#bHunt').onclick=()=>{if(sheet==='list'||sheet==='hunts')return closeSheet();openSheet('list')};$('#gateIn').onclick=()=>{if(!fb){gate(true,'Still connecting — check your signal and try again.');return}document.getElementById('gateMsg').textContent='Opening Google sign-in…';cloudSignIn()};
 $('#bAcct').onclick=()=>{if(!fbUser)return cloudSignIn();if(sheet==='acct')return closeSheet();openSheet('acct')};
 $('#bShare').onclick=()=>view?openSheet('mine'):openSheet('share');
 $('#bAdd').onclick=()=>{if(mode==='add'&&moving<0)return finishMode(true);if(mode!=='idle')finishMode(false);if(plan.stands.length>=MAX)return toast('20 stands is the limit');setMode('add')};
@@ -779,7 +782,7 @@ async function saveOffline(){if(offBusy)return;if(!('caches' in window)||!window
     const s=$('#offS');if(s)s.textContent=`Saving map… ${Math.round((ok+bad)/urls.length*100)}% (${ok+bad} of ${urls.length})`}};
   await Promise.all(Array.from({length:6},work));offBusy=false;
   if(ok){try{localStorage.setItem('hunt-off',JSON.stringify({when:Date.now(),zmax,n:ok}))}catch(e){}}
-  toast(bad?`Saved ${ok} map pieces, ${bad} failed — try again on Wi-Fi`:'Map saved — it will work with no signal');if(sheet==='hunt')openSheet('hunt')}
+  toast(bad?`Saved ${ok} map pieces, ${bad} failed — try again on Wi-Fi`:'Map saved — it will work with no signal');if(sheet==='list')openSheet('list')}
 try{if(new URLSearchParams(location.search).get('source')==='pwa')sessionStorage.setItem('hunt-pwa','1')}catch(e){}
 /* true when running as the installed app, however Android or Chrome opens it */
 const standalone=()=>['standalone','fullscreen','minimal-ui','window-controls-overlay'].some(m=>matchMedia(`(display-mode: ${m})`).matches)||navigator.standalone===true||
