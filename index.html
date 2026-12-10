@@ -160,14 +160,21 @@ let curId='';
 function getList(){try{const l=JSON.parse(localStorage.getItem('hunt-list')||'[]');return Array.isArray(l)?l.filter(h=>h&&h.id):[]}catch(e){return[]}}
 function putList(l){try{localStorage.setItem('hunt-list',JSON.stringify(l));return true}catch(e){toast('Couldn’t save — phone storage is blocked or full');return false}}
 function setCur(id){curId=id;try{localStorage.setItem('hunt-cur',id)}catch(e){}}
-function save(){if(isRO())return;const l=getList(),i=l.findIndex(h=>h.id===curId),e={...(i>=0?l[i]:{}),id:curId,updated:Date.now(),plan};if(i>=0)l[i]=e;else l.unshift(e);putList(l);
+function save(){if(isRO())return;const l=getList(),i=l.findIndex(h=>h.id===curId);if(i<0&&pristine(plan))return;const e={...(i>=0?l[i]:{group:curGroup()}),id:curId,updated:Date.now(),plan};if(i>=0)l[i]=e;else l.unshift(e);putList(l);
   if(typeof cloudDirty==='function')cloudDirty(curId)}
 let pendingJoin='',pendingOpen='',openMiss=false,fEdit=-1,gEdit='';
 /* hunt groups: shared hunters and hunts. This phone keeps a copy of each group you're in. */
 function getGroups(){try{const g=JSON.parse(localStorage.getItem('hunt-groups')||'{}');return g&&typeof g==='object'&&!Array.isArray(g)?g:{}}catch(e){return{}}}
 function putGroups(g){try{localStorage.setItem('hunt-groups',JSON.stringify(g))}catch(e){}}
 const gName=g=>g?((getGroups()[g]||{}).name||'Hunt group'):'Just me';
-const curGroup=()=>{const g=curMeta().group||'';return g&&getGroups()[g]?g:''};
+/* the active group ('' = Just me), picked on the Account page; hunts, hunters and new hunts all follow it */
+function curGroup(){let f='me';try{f=localStorage.getItem('hunt-gfilter')||''}catch(e){}const gs=getGroups();if(f==='me')return'';if(f&&(gs[f]||myGroups.includes(f)))return f;const k=Object.keys(gs);return k.length?k[0]:''}
+const inGroup=x=>(x.group||'')===curGroup();
+function setGF(f){try{localStorage.setItem('hunt-gfilter',f||'me')}catch(e){}}
+/* keep the open hunt inside the active group: open its newest hunt, or a fresh one */
+function ensureActive(){const l=getList(),e=l.find(x=>x.id===curId);if(!e||inGroup(e))return false;
+  const n=l.filter(inGroup).sort((a,b)=>b.updated-a.updated)[0];if(n){setCur(n.id);plan=norm(n.plan)}else{setCur(rid());plan=blank()}refresh(true);return true}
+function setActive(g){save();setGF(g||'me');ensureActive();head();toast(`Showing ${gName(g)}`)}
 const cleanH=x=>({name:String(x&&(x.name||String(x.email||'').split('@')[0])||'').trim().slice(0,40),avail:!x||x.avail!==false});
 const sortH=f=>{const seen=new Set();return f.filter(x=>{const k=x.name.toLowerCase();if(!k||seen.has(k))return false;seen.add(k);return true}).slice(0,200).sort((a,b)=>a.name.toLowerCase().localeCompare(b.name.toLowerCase()))};
 /* the open hunt's hunters: its group's shared list, or your own list for Just me hunts */
@@ -206,11 +213,10 @@ function load(){const op=location.hash.match(/^#open=([0-9a-f]{20,})/);if(op){pe
 function refresh(fit){sel=-1;moving=-1;if(mode!=='idle')setMode('idle');head();drawPins();if(fit&&M&&allPts().length)M.fit(allPts())}
 function openHunt(id){save();const e=getList().find(x=>x.id===id);if(!e)return;setCur(id);plan=norm(e.plan);refresh(true);toast('Opened '+plan.title);openSheet('hunts')}
 const today=()=>{const d=new Date();return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
-function newHunt(copy,o){o={hunters:true,stands:true,paths:true,deer:false,shots:false,...(o||{})};const src=curMeta(),gf=fbUser?getGF():'all';save();const p=copy?norm(JSON.parse(JSON.stringify(plan))):blank();
+function newHunt(copy,o){o={hunters:true,stands:true,paths:true,deer:false,shots:false,...(o||{})};save();const p=copy?norm(JSON.parse(JSON.stringify(plan))):blank();
   if(copy){p.title=(o.title||plan.title+' (copy)').slice(0,60);p.pub=false;if(!o.stands)p.stands=[];if(!o.paths)p.paths=[];if(!o.deer)p.deer=[];if(!o.shots)p.shots=[];if(!o.hunters){p.roster=[];p.stands.forEach(s=>s.hunter='');p.paths.forEach(q=>q.hunter='')}}
-  const g=copy?(src.group||''):gf==='me'?'':gf!=='all'?gf:(src.group||'');
-  p.date=today();setCur(rid());plan=p;{const l=getList();l.unshift({id:curId,updated:Date.now(),plan,group:g&&getGroups()[g]?g:''});putList(l)}save();refresh(false);openSheet('hunt');
-  toast((copy?'Copied with today’s date':'New hunt started for today')+(fbUser?` in ${gName(g&&getGroups()[g]?g:'')}`:''))}
+  p.date=today();setCur(rid());plan=p;save();refresh(false);openSheet('hunt');
+  toast(copy?'Copied with today’s date':'New hunt started for today')}
 function delHunt(id){const dl=getDel();dl[id]=Date.now();putDel(dl);{const x=getList().find(y=>y.id===id)||{};if(typeof cloudDel==='function')cloudDel(id,x.at!=null?x.at:(x.group||''))}const l=getList().filter(x=>x.id!==id);putList(l);if(id===curId){if(l[0]){setCur(l[0].id);plan=norm(l[0].plan)}else{setCur(rid());plan=blank();save()}refresh(true)}openSheet('hunts')}
 function backup(){save();const b=new Blob([JSON.stringify({app:'hunt-stand-map',v:1,hunts:getList()},null,1)],{type:'application/json'}),a=document.createElement('a');
   const d=new Date(),ds=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
@@ -288,8 +294,6 @@ function watchLive(){if(liveUnsub)liveUnsub();liveUnsub=huntRef(liveId,liveGroup
 /* ---------- hunt groups ---------- */
 let myGroups=[],cPersonal=null,usersReady=false,migrating=false,userUnsub=null,persUnsub=null;const cGroups={},gUnsubs={};
 const inviteLink=g=>{const x=getGroups()[g];return x&&x.code?location.origin+location.pathname+'#join='+g+'.'+x.code:''};
-function getGF(){let f='all';try{f=localStorage.getItem('hunt-gfilter')||'all'}catch(e){}return f==='all'||f==='me'||myGroups.includes(f)?f:'all'}
-function setGF(f){try{localStorage.setItem('hunt-gfilter',f)}catch(e){}}
 function watchGroups(ids){ids=[...new Set(ids.filter(x=>/^[A-Za-z0-9]{10,}$/.test(x)))];myGroups=ids;
   Object.keys(gUnsubs).forEach(g=>{if(!ids.includes(g)){gUnsubs[g].forEach(u=>u());delete gUnsubs[g];delete cGroups[g]}});
   const gs=getGroups();Object.keys(gs).forEach(g=>{if(!ids.includes(g))delete gs[g]});putGroups(gs);
@@ -298,14 +302,14 @@ function watchGroups(ids){ids=[...new Set(ids.filter(x=>/^[A-Za-z0-9]{10,}$/.tes
       ref.collection('members').onSnapshot(s=>{const m=[];s.forEach(d=>{const x=d.data()||{};m.push({uid:d.id,name:String(x.name||'').slice(0,40),email:String(x.email||'')})});const gs=getGroups();gs[g]={...(gs[g]||{}),members:m};putGroups(gs);grpChanged()},lost),
       ref.collection('hunts').onSnapshot(s=>{const c={};s.forEach(d=>{const x=d.data()||{};c[d.id]={updated:+x.updated||0,planJson:x.planJson,group:g,updatedBy:x.updatedBy||''}});cGroups[g]=c;onCloud()},lost)]});
   onCloud();grpChanged()}
-function grpChanged(){head();if(sheet&&['friends','group','groups','hunts','hunt','acct','edit','pedit'].includes(sheet)&&!typing()&&!(sheet==='edit'||sheet==='pedit'))openSheet(sheet,sheet==='group'?gEdit:undefined)}
+function grpChanged(){if(usersReady&&ensureActive()&&sheet&&!typing())openSheet(sheet);head();if(sheet&&['friends','group','hunts','hunt','acct','edit','pedit'].includes(sheet)&&!typing()&&!(sheet==='edit'||sheet==='pedit'))openSheet(sheet,sheet==='group'?gEdit:undefined)}
 function leftGroup(g,kicked){if(!myGroups.includes(g))return;const nm=gName(g),ids=myGroups.filter(x=>x!==g);
   if(fbUser)fb.db.collection('users').doc(fbUser.uid).set({groups:ids},{merge:true}).catch(()=>{});
-  const l=getList().filter(x=>x.group!==g);putList(l);if(getGF()===g)setGF('all');
+  const wasActive=curGroup()===g,l=getList().filter(x=>x.group!==g);putList(l);
   if(!l.find(x=>x.id===curId)){if(l[0]){setCur(l[0].id);plan=norm(l[0].plan)}else{setCur(rid());plan=blank();save()}refresh(true)}
-  watchGroups(ids);if(kicked)toast(`You’re no longer in ${nm}`);if(sheet==='group'&&gEdit===g)openSheet('groups')}
+  watchGroups(ids);if(wasActive){setGF('me');ensureActive();head()}if(kicked)toast(`You’re no longer in ${nm}`);if(sheet==='group'&&gEdit===g)openSheet('acct')}
 function onCloud(){if(!usersReady||!cPersonal||myGroups.some(g=>!cGroups[g]))return;const cloud={},add=c=>{for(const id in c)if(!cloud[id]||c[id].updated>cloud[id].updated)cloud[id]=c[id]};
-  add(cPersonal);myGroups.forEach(g=>add(cGroups[g]));const before=JSON.stringify(getList());reconcile(cloud);tryOpen();cloudInfo='Synced '+tstr();
+  add(cPersonal);myGroups.forEach(g=>add(cGroups[g]));const before=JSON.stringify(getList());reconcile(cloud);if(ensureActive()&&sheet&&!typing())openSheet(sheet);tryOpen();cloudInfo='Synced '+tstr();
   if(sheet==='hunts'&&!typing()&&JSON.stringify(getList())!==before)openSheet('hunts');else cloudUi()}
 const myFirst=()=>String((fbUser&&fbUser.displayName)||'').trim().slice(0,40);
 async function newGroup(name){const db=fb.db,g=rid().slice(0,20),code=rid(),ref=db.collection('groups').doc(g),b=db.batch();
@@ -313,11 +317,11 @@ async function newGroup(name){const db=fb.db,g=rid().slice(0,20),code=rid(),ref=
   b.set(ref.collection('members').doc(fbUser.uid),{code,name:myFirst(),email:myEmail(),joined:Date.now()});await b.commit();
   await db.collection('users').doc(fbUser.uid).set({groups:[...new Set([...myGroups,g])]},{merge:true});return g}
 async function doJoin(j){const m=/^([A-Za-z0-9]{10,})\.([0-9a-f]{20,})$/.exec(j);if(!m)return toast('That’s an old public link, and those don’t work anymore. Ask for a hunt group invite link.');const g=m[1],code=m[2];
-  if(myGroups.includes(g)){setGF(g);toast(`You’re already in ${gName(g)}`);return openSheet('hunts')}
+  if(myGroups.includes(g)){setActive(g);return openSheet('acct')}
   const db=fb.db,ref=db.collection('groups').doc(g);
   try{await ref.collection('members').doc(fbUser.uid).set({code,name:myFirst(),email:myEmail(),joined:Date.now()})}catch(e){return toast(e&&/permission/.test(e.code||'')?'That invite link isn’t valid anymore. Ask for a new one.':fbErr(e))}
   try{const s=await ref.get(),d=s.data()||{};
-    await db.collection('users').doc(fbUser.uid).set({groups:[...new Set([...myGroups,g])]},{merge:true});setGF(g);toast(`You joined ${String(d.name||'the hunt group')}`);setTimeout(()=>openSheet('hunts'),800)}catch(e){toast(fbErr(e))}}
+    await db.collection('users').doc(fbUser.uid).set({groups:[...new Set([...myGroups,g])]},{merge:true});setGF(g);setTimeout(()=>{ensureActive();head();toast(`You joined ${String(d.name||'the hunt group')}`);openSheet('hunts')},900)}catch(e){toast(fbErr(e))}}
 /* Version 40: your hunts and hunters move into your first hunt group, once */
 async function migrate(u){migrating=true;const db=fb.db;
   try{const snap=await db.collection('hunts').where('owner','==',u.uid).get(),docs=[];snap.forEach(d=>{const x=d.data()||{};if(!x.movedTo&&!x.group)docs.push([d.id,x])});
@@ -328,7 +332,7 @@ async function migrate(u){migrating=true;const db=fb.db;
         b.set(ref.collection('members').doc(u.uid),{code,name:me,email:myEmail(),joined:Date.now()});await b.commit()}
       for(let k=0;k<docs.length;k+=200){const b=db.batch();docs.slice(k,k+200).forEach(([id,x])=>{b.set(ref.collection('hunts').doc(id),{title:String(x.title||''),planJson:String(x.planJson||'{}'),updated:+x.updated||Date.now(),updatedBy:String(x.updatedBy||myEmail())});b.update(db.collection('hunts').doc(id),{movedTo:g,planJson:''})});await b.commit()}
       const inCloud=new Set(docs.map(x=>x[0]));putList(mine.map(x=>{const e={id:x.id,updated:x.updated,plan:x.plan,group:g};if(inCloud.has(x.id))e.at=g;return e}));
-      upd.groups=[...new Set([...myGroups,g])];setGF('all');setTimeout(()=>toast('Your hunts and hunters are now in a hunt group. Rename it and copy its invite link under Hunters → Group people & invite link.'),900)}
+      upd.groups=[...new Set([...myGroups,g])];setGF(g);setTimeout(()=>toast('Your hunts and hunters are now in a hunt group. Rename it and copy its invite link from your account button.'),900)}
     else putList(mine);
     await db.collection('users').doc(u.uid).set(upd,{merge:true})}catch(e){cloudInfo=fbErr(e);cloudUi();toast(cloudInfo)}migrating=false}
 /* sign-in page: required for the app itself; hunters' map links (#h, #p) stay open */
@@ -351,7 +355,7 @@ async function cloudStart(){if(!fbOn())return;if(!view&&!wasIn())gate(true,'Conn
           usersReady=true;watchGroups(Array.isArray(d.groups)?d.groups.map(String):[]);
           if(pendingJoin){const j=pendingJoin;pendingJoin='';doJoin(j)}},fail);
       persUnsub=fb.db.collection('hunts').where('owner','==',u.uid).onSnapshot(snap=>{const c={};snap.forEach(d=>{const x=d.data()||{};if(x.movedTo||x.group)return;c[d.id]={updated:+x.updated||0,planJson:x.planJson,group:'',updatedBy:x.updatedBy||''}});cPersonal=c;onCloud()},fail)}
-    else{cloudInfo='';putGroups({});const l=getList().filter(x=>!x.group);putList(l);if(!l.find(x=>x.id===curId)){if(l[0]){setCur(l[0].id);plan=norm(l[0].plan)}else{setCur(rid());plan=blank()}}head();drawPins()}
+    else{cloudInfo='';putGroups({});setGF('me');const l=getList().filter(x=>!x.group);putList(l);if(!l.find(x=>x.id===curId)){if(l[0]){setCur(l[0].id);plan=norm(l[0].plan)}else{setCur(rid());plan=blank()}}head();drawPins()}
     head();if(sheet==='acct')u?openSheet('acct'):closeSheet();if(sheet==='hunts'&&!typing())openSheet('hunts')})}
 
 /* ---------- helpers ---------- */
@@ -422,7 +426,7 @@ const GERR={RefererNotAllowedMapError:'This web address isn’t allowed by your 
   MissingKeyMapError:'No key reached Google. Paste it again in Hunt details.',
   ApiTargetBlockedMapError:'Your key’s API restrictions don’t include Maps JavaScript API. Edit the key and add it.',
   ExpiredKeyMapError:'This key has expired or was deleted. Make a new one in the Cloud console.'};
-let gerr='';const VER='Version 41';
+let gerr='';const VER='Version 42';
 function note(t){let n=$('#note');if(!n){n=document.createElement('div');n.id='note';n.style.cssText='position:fixed;z-index:1150;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 64px);max-width:520px;margin:auto;background:#fbfaf5;color:#16190f;border-left:7px solid #ff5a0a;border-radius:12px;padding:12px 14px;box-shadow:0 4px 18px #0008;font-size:15px';document.body.appendChild(n)}
   n.innerHTML=`<b>Google Maps didn’t work</b><div style="margin:4px 0 8px">${esc(t)}</div><div class="muted small" style="margin-bottom:8px">Showing the free Esri satellite map for now. ${esc(VER)}${gerr?' · Google’s code: '+esc(gerr):''} · page address: ${esc(location.protocol+'//'+location.host)}</div><button id="noteX">OK</button>`;
   $('#noteX').onclick=()=>n.remove()}
@@ -515,7 +519,7 @@ const myName=()=>{try{return localStorage.getItem('hunt-me')||''}catch(e){return
 
 /* ---------- sheets ---------- */
 /* group settings */
-function groupHTML(g){const x=getGroups()[g];if(!x)return'<p class="muted">That group isn’t available.</p><div class="acts"><button data-groups>All groups</button></div>';
+function groupHTML(g){const x=getGroups()[g];if(!x)return'<p class="muted">That group isn’t available.</p><div class="acts"><button data-acct>Account</button></div>';
   const me=fbUser&&fbUser.uid,m=(x.members||[]).slice().sort((a,b)=>(a.uid===me?-1:b.uid===me?1:(a.name||a.email).localeCompare(b.name||b.email)));
   return`<label for="gN">Group name</label><input id="gN" value="${esc(x.name||'')}" maxlength="40">
   <label>Invite link</label><p class="muted small" style="margin:0 0 6px">Anyone who opens this link and signs in with Google joins <b>${esc(x.name||'the group')}</b>: they can see and edit all its hunts and hunters. Send it only to your hunting group.</p>
@@ -523,12 +527,12 @@ function groupHTML(g){const x=getGroups()[g];if(!x)return'<p class="muted">That 
   <div class="acts" style="margin-top:6px"><button class="go" data-copy="gl">Copy invite link</button>${navigator.share?'<button data-gshare>Share…</button>':''}<button data-grot>New invite link</button></div>
   <label>People in this group (${m.length})</label><p class="muted small" style="margin:0 0 6px">The Google accounts that joined with the invite link. They can sign in and edit. This list is separate from the Hunters names.</p>`+m.map(y=>`<div class="row" style="cursor:default"><div class="t"><b style="overflow-wrap:anywhere">${esc(y.name||y.email||'Member')}${y.uid===me?' (you)':''}</b><span class="muted small" style="overflow-wrap:anywhere">${esc(y.email)}</span></div>${y.uid===me?'':`<button data-gkick="${esc(y.uid)}" aria-label="Remove ${esc(y.name||y.email)} from the group">✕</button>`}</div>`).join('')+
   `<p class="muted small">Removing someone takes away their access. They could rejoin with the old link, so tap <b>New invite link</b> too.</p>
-  <div class="acts"><button data-ghunters>Hunters</button><button data-groups>All groups</button><button data-gleave>Leave group</button></div>`}
-function groupsHTML(){if(!fbUser)return`<p class="muted">Sign in to use hunt groups.</p><div class="acts"><button class="go" data-signin>Sign in with Google</button></div>`;
-  const gs=getGroups(),ids=myGroups.filter(g=>gs[g]);
-  return`<p class="muted small" style="margin:0 0 6px">Everyone in a group shares its hunters and can edit all its hunts. <b>Just me</b> hunts are only yours.</p>`+
-    (ids.length?ids.map(g=>{const n=getList().filter(x=>x.group===g).length,mm=(gs[g].members||[]).length;return`<div class="row" data-gopen="${esc(g)}"><div class="t"><b>${esc(gs[g].name)}</b><span class="muted small">${plural(mm,'member','members')} · ${plural(n,'hunt','hunts')} · ${plural((gs[g].hunters||[]).length,'hunter','hunters')}</span></div><span class="muted">›</span></div>`}).join(''):'<p class="muted">You’re not in a group yet. Start one, or open an invite link someone sent you.</p>')+
-    `<label for="gNew">Start a new group</label><div class="two"><input id="gNew" placeholder="Group name" maxlength="40"><button class="go" data-gnew>Create group</button></div>`}
+  <div class="acts"><button data-acct>Account</button><button data-gleave>Leave group</button></div>`}
+function acctGroupsHTML(){const gs=getGroups(),ids=myGroups.filter(g=>gs[g]),cg=curGroup();
+  return`<label for="aG">Hunt group</label><select id="aG"><option value="me"${cg?'':' selected'}>Just me</option>${ids.map(g=>`<option value="${esc(g)}"${g===cg?' selected':''}>${esc(gs[g].name)}</option>`).join('')}</select>
+  <p class="muted small" style="margin:4px 0 0">${cg?`Hunts, Details, Stands and Hunters all show <b>${esc(gName(cg))}</b>. Everyone in it can edit its hunts and hunters.`:'Hunts and hunters only you can see.'}</p>
+  ${cg?`<div class="acts" style="margin-top:6px"><button data-gopen="${esc(cg)}">Group people &amp; invite link</button></div>`:''}
+  <label for="gNew">Start a new group</label><div class="two"><input id="gNew" placeholder="Group name" maxlength="40"><button class="go" data-gnew>Create group</button></div>`}
 let lastTab='list';const TABN={hunts:'Hunts',hunt:'Details',list:'Stands',friends:'Hunters'};
 function tabsFor(){return view?['list']:isRO()?['hunts','list','friends']:['hunts','hunt','list','friends']}
 let sheetMin=false;
@@ -592,7 +596,6 @@ function openSheet(kind,i){const S=$('#sheet'),same=sheet===kind&&S.classList.co
     <div class="acts"><button data-wipe>Clear all stands &amp; paths</button></div>
     <label>Offline map</label><p class="muted small" id="offS" style="margin:0 0 6px">${esc(offInfo())}</p>
     <div class="acts" style="margin-top:0"><button class="go" data-off>Save map for offline</button><button data-offclr>Clear saved map</button></div>
-    <label for="hG">Hunt group</label>${fbUser?`<select id="hG">${['',...myGroups.filter(g=>getGroups()[g])].map(g=>`<option value="${esc(g)}"${g===(curMeta().group||'')?' selected':''}>${esc(gName(g))}</option>`).join('')}</select><p class="muted small" style="margin:4px 0 0">${curMeta().group?'Everyone in this group can edit this hunt.':'Only you can see this hunt.'} Pick a group to move it.${curMeta().updatedBy&&curMeta().updatedBy!==myEmail()?' Last changed by '+esc(curMeta().updatedBy)+'.':''}</p>`:'<p class="muted small" style="margin:0">Sign in to put this hunt in a hunt group.</p>'}
     <p class="muted small">${esc(VER)} · map: ${M?(M.kind==='g'?'Google':'Esri (free)'):'loading'}</p>`}
   if(kind==='share'){const live=!!fbUser;if(live)cloudFlush();const g=groupText(),link=location.href.split('#')[0]+(live?'#h='+(curGroup()?curGroup()+'.':'')+curId:'#p='+enc(plan)),file=location.protocol==='file:';
     h=`<div class="sh"><h2>Text the crew</h2>${X}</div><p class="muted small" style="margin:0">Each link opens that stand in Google Maps. Hunters need nothing installed.</p>
@@ -600,25 +603,22 @@ function openSheet(kind,i){const S=$('#sheet'),same=sheet===kind&&S.classList.co
     <label>Map link — hunters see this satellite map with every stand</label><p class="muted small" style="margin:0 0 6px">${live?'Live link: hunters always see your latest changes.':fbOn()?'Snapshot link: it shows the hunt as it is now. Sign in under Hunts for a live link.':'Snapshot link: it shows the hunt as it is now.'}</p>${file?'<p class="warn">Put this file on a website first (see the setup notes) — a file on your phone can’t be opened from a link.</p>':''}
     <textarea id="lk" readonly style="min-height:70px">${esc(link)}</textarea><div class="acts"><button data-copy="lk">Copy map link</button></div>`}
   if(kind==='hunts'){const all=getList().sort((a,b)=>(String(norm(b.plan).date).localeCompare(String(norm(a.plan).date)))||b.updated-a.updated),yr=x=>(/^(\d{4})-/.exec(norm(x.plan).date)||[])[1]||'none';
-    const years=[...new Set(all.map(yr))].sort((a,b)=>a==='none'?1:b==='none'?-1:b-a);let fy=(()=>{try{return localStorage.getItem('hunt-year')||'all'}catch(e){return'all'}})();if(fy!=='all'&&!years.includes(fy))fy='all';
-    const gids=myGroups.filter(g=>getGroups()[g]),fo=fbUser?getGF():'all',grp=x=>x.group&&getGroups()[x.group]?x.group:'';
-    const l=all.filter(x=>(fy==='all'||yr(x)===fy)&&(fo==='all'||(fo==='me'?!grp(x):grp(x)===fo)));
-    h=`<div class="sh"><h2>Saved hunts (${l.length===all.length?all.length:l.length+' of '+all.length})</h2>${X}</div>
-    <div class="two" style="margin:0 0 6px">${fbUser?`<select id="hF" aria-label="Hunt group"><option value="all">All groups</option><option value="me"${fo==='me'?' selected':''}>Just me</option>${gids.map(g=>`<option value="${esc(g)}"${g===fo?' selected':''}>${esc(gName(g))}</option>`).join('')}</select>`:''}<select id="hY" aria-label="Year"><option value="all">All years</option>${years.map(y=>`<option value="${y}"${y===fy?' selected':''}>${y==='none'?'No date':y}</option>`).join('')}</select></div>
+    const years=[...new Set(all.filter(inGroup).map(yr))].sort((a,b)=>a==='none'?1:b==='none'?-1:b-a);let fy=(()=>{try{return localStorage.getItem('hunt-year')||'all'}catch(e){return'all'}})();if(fy!=='all'&&!years.includes(fy))fy='all';
+    const inG=all.filter(inGroup),l=inG.filter(x=>fy==='all'||yr(x)===fy);
+    h=`<div class="sh"><h2>${fbUser?esc(gName(curGroup())):'Saved hunts'} (${l.length===inG.length?inG.length:l.length+' of '+inG.length})</h2>${X}</div>
+    <div style="margin:0 0 6px"><select id="hY" aria-label="Year"><option value="all">All years</option>${years.map(y=>`<option value="${y}"${y===fy?' selected':''}>${y==='none'?'No date':y}</option>`).join('')}</select></div>
     <p class="muted small" style="margin:0 0 4px">Everything saves automatically as you work.</p>`+(l.length?'':'<p class="muted">No hunts match these filters.</p>')+
-    l.map(x=>{const p=norm(x.plan),on=x.id===curId;return`<div class="row" data-open="${esc(x.id)}"><span class="num" style="${on?'':'background:#ddd8c6'}">${p.stands.length}</span><div class="t"><b>${esc(p.title)}</b><span class="muted small">${esc([p.date?fmtDate(p.date):'No date',p.stands.length+' stands',fbUser?gName(grp(x)):'',on?'open now':''].filter(Boolean).join(' · '))}</span></div>${on?'':`<button data-rm="${esc(x.id)}" aria-label="Delete hunt">✕</button>`}</div>`}).join('')+
-    `<div class="acts"><button class="go" data-new>New hunt</button><button data-dup>Copy this hunt</button>${fbUser?'<button data-groups>Groups</button>':''}</div>
+    l.map(x=>{const p=norm(x.plan),on=x.id===curId;return`<div class="row" data-open="${esc(x.id)}"><span class="num" style="${on?'':'background:#ddd8c6'}">${p.stands.length}</span><div class="t"><b>${esc(p.title)}</b><span class="muted small">${esc([p.date?fmtDate(p.date):'No date',p.stands.length+' stands',on?'open now':''].filter(Boolean).join(' · '))}</span></div>${on?'':`<button data-rm="${esc(x.id)}" aria-label="Delete hunt">✕</button>`}</div>`}).join('')+
+    `<div class="acts"><button class="go" data-new>New hunt</button><button data-dup>Copy this hunt</button></div>
     <p class="muted small" style="margin:14px 0 0">${fbUser?'Your hunts sync to your Google account on every phone and browser you sign in on.':'Hunts are saved on this phone, in this browser. Sign in below to sync them, or download a backup now and then.'}</p>
     <div class="acts"><button data-backup>Download backup</button><label class="btn" style="margin:0;color:var(--ink);font-size:16px">Restore backup<input type="file" id="rf" accept=".json,application/json" hidden></label></div>
     <label>Cloud sync</label><p class="muted small" id="cloudS" style="margin:0 0 6px">${esc(cloudStatus())}</p>
 `}
   if(kind==='friends'){const f=getFriends(),g=curGroup(),ed=fEdit>=0?f[fEdit]:null;
-    const na=f.filter(x=>x.avail!==false).length;h=`<div class="sh"><h2>Hunters (${na} of ${f.length} available)</h2>${X}</div><p class="muted small" style="margin:0 0 6px">Names for stands and paths. ${fbUser?(g?`Shared with everyone in <b>${esc(gName(g))}</b>, the group this hunt is in.`:'Your own list, for <b>Just me</b> hunts.'):'Saved on this phone.'} Only checked hunters show up when you assign stands and paths. Unchecking someone doesn’t take them off hunts they’re already on.</p>`+
-      (fbUser?`<div class="acts" style="margin:0 0 8px">${g?`<button data-gopen="${esc(g)}">Group people &amp; invite link</button>`:''}<button data-groups>Groups</button></div>`:'')+
+    const na=f.filter(x=>x.avail!==false).length;h=`<div class="sh"><h2>Hunters (${na} of ${f.length} available)</h2>${X}</div><p class="muted small" style="margin:0 0 6px">Names for stands and paths. ${fbUser?(g?`Shared with everyone in <b>${esc(gName(g))}</b>.`:'Your own list, for <b>Just me</b> hunts.'):'Saved on this phone.'} Only checked hunters show up when you assign stands and paths. Unchecking someone doesn’t take them off hunts they’re already on.</p>`+
       (f.length?f.map((x,i)=>`<div class="row" style="cursor:default"><input type="checkbox" class="av" data-favail="${i}" ${x.avail!==false?'checked':''} aria-label="${esc(x.name)} available" style="width:26px;height:26px;min-height:26px;flex:none;accent-color:#ff5a0a"><div class="t"${x.avail===false?' style="opacity:.55"':''}><b>${esc(x.name)}</b>${x.avail===false?'<span class="muted small">Not available</span>':''}</div><button data-fedit="${i}" aria-label="Edit ${esc(x.name)}">✎</button></div>`).join(''):'<p class="muted">No hunters yet. Add the people you hunt with below.</p>')+
       `<label>${ed?'Edit hunter':'Add a hunter'}</label><input id="fN" placeholder="Hunter’s name" maxlength="40" value="${esc(ed?ed.name:'')}" aria-label="Hunter’s name">
       <div class="acts" style="margin-top:8px"><button class="go" data-fsave>${ed?'Save':'Add hunter'}</button>${ed?'<button data-fcancel>Cancel</button><button data-fdel>Delete</button>':''}</div>`}
-  if(kind==='groups'){h=`<div class="sh"><h2>Hunt groups</h2>${X}</div>`+groupsHTML()}
   if(kind==='group'){if(i)gEdit=i;h=`<div class="sh"><h2>${esc(gName(gEdit))}</h2>${X}</div>`+groupHTML(gEdit)}
   if(kind==='ios'){const share='<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" style="vertical-align:-5px"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5M5 11v9h14v-9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     h=`<div class="sh"><h2>Install on iPhone</h2>${X}</div>
@@ -630,13 +630,12 @@ function openSheet(kind,i){const S=$('#sheet'),same=sheet===kind&&S.classList.co
     <p class="muted small">Stand Map then opens from its own icon, full screen, like a normal app. In Chrome on iPhone, Share is at the top right, next to the address.</p>
     <div class="acts"><button class="go" data-x>Got it</button><button data-noios>Don’t show again</button></div>`}
   if(kind==='acct'){h=`<div class="sh"><h2>Account</h2>${X}</div>`+(fbUser?`<p id="cloudS" style="margin:0;overflow-wrap:anywhere">${esc(cloudStatus())}</p>
-    <div class="acts"><button data-signout>Sign out</button><button data-hunts>Hunts</button><button data-groups>Hunt groups</button></div>`:`<p class="muted">${esc(cloudStatus())}</p><div class="acts"><button class="go" data-signin>Sign in with Google</button></div>`)}
+    ${acctGroupsHTML()}<div class="acts" style="margin-top:16px"><button data-signout>Sign out</button></div>`:`<p class="muted">${esc(cloudStatus())}</p><div class="acts"><button class="go" data-signin>Sign in with Google</button></div>`)}
   if(kind==='copy'){const hn=names().length,cb=(id,label,n,dis)=>`<label class="ck"><input type="checkbox" id="${id}" ${dis?'disabled':'checked'}> <span>${label}${n!=null?` <span class="muted">(${n})</span>`:''}</span></label>`;
     h=`<div class="sh"><h2>Copy hunt</h2>${X}</div>
     <label for="cT">Name of the copy</label><input id="cT" value="${esc((plan.title+' (copy)').slice(0,60))}" maxlength="60">
     <label>Include</label>
     ${cb('cH','Hunters and their assignments',hn)}${cb('cS','Stands',plan.stands.length)}${cb('cP','Walker paths',plan.paths.length)}${plan.deer.length?`<label class="ck"><input type="checkbox" id="cD"> <span>Deer seen <span class="muted">(${plan.deer.length})</span></span></label>`:''}${plan.shots.length?`<label class="ck"><input type="checkbox" id="cK"> <span>Deer shot <span class="muted">(${plan.shots.length})</span></span></label>`:''}
-    ${fbUser?`<p class="muted small">The copy goes in ${esc(gName(curGroup()))}, like the original.</p>`:''}
     <p class="muted small">The wind comes along too. The date is set to today; change it under Details.</p>
     <div class="acts"><button class="go" data-docopy>Make copy</button><button data-hunts>Cancel</button></div>`}
   if(kind==='mine'){const ns=names(),my=myName(),j=plan.stands.findIndex(s=>my&&s.hunter.trim()===my),k=i!=null&&i>=0?i:j,s=plan.stands[k];
@@ -677,15 +676,15 @@ $('#sheet').addEventListener('click',e=>{const b=e.target.closest('button,[data-
   if('offclr' in d){if(b.textContent!=='Tap again to clear'){b.textContent='Tap again to clear';return}('caches' in window?caches.delete('hsm-tiles'):Promise.resolve()).then(()=>{try{localStorage.removeItem('hunt-off')}catch(e){}toast('Saved map cleared');openSheet('hunt')});return}
   if(d.tab)return openSheet(d.tab);
   if(d.gopen){gEdit=d.gopen;return openSheet('group',d.gopen)}
-  if('groups' in d)return openSheet('groups');if('ghunters' in d)return openSheet('friends');
+  if('acct' in d)return openSheet('acct');
   if('gnew' in d){const n=($('#gNew').value||'').trim().slice(0,40);if(!n)return toast('Type a name for the group');if(!fbUser)return cloudSignIn();b.disabled=true;
-    newGroup(n).then(g=>{setGF(g);gEdit=g;toast(`Started ${n}. Copy the invite link and send it to your group.`);setTimeout(()=>openSheet('group',g),700)}).catch(e=>{b.disabled=false;toast(fbErr(e))});return}
+    newGroup(n).then(g=>{gEdit=g;setTimeout(()=>{setActive(g);toast(`Started ${n}. Copy the invite link and send it to your group.`);openSheet('group',g)},700)}).catch(e=>{b.disabled=false;toast(fbErr(e))});return}
   if('gshare' in d){const u=inviteLink(gEdit);if(u&&navigator.share)navigator.share({title:'Join '+gName(gEdit),text:`Join my hunt group “${gName(gEdit)}” on Stand Map:`,url:u}).catch(()=>{});return}
   if('grot' in d){if(b.textContent!=='Tap again for a new link'){b.textContent='Tap again for a new link';return}fb.db.collection('groups').doc(gEdit).update({code:rid(),updated:Date.now()}).then(()=>toast('New invite link made. The old one no longer works.')).catch(e=>toast(fbErr(e)));return}
   if(d.gkick){if(b.textContent!=='Remove?'){b.textContent='Remove?';return}const g=gEdit,x=((getGroups()[g]||{}).members||[]).find(y=>y.uid===d.gkick)||{};
     fb.db.collection('groups').doc(g).collection('members').doc(d.gkick).delete().then(()=>toast(`${x.name||x.email||'They'} can no longer see this group`)).catch(e=>toast(fbErr(e)));return}
   if('gleave' in d){if(b.textContent!=='Tap again to leave'){b.textContent='Tap again to leave';return}const g=gEdit;
-    fb.db.collection('groups').doc(g).collection('members').doc(fbUser.uid).delete().then(()=>{toast(`You left ${gName(g)}`);leftGroup(g,false);openSheet('groups')}).catch(e=>toast(fbErr(e)));return}
+    fb.db.collection('groups').doc(g).collection('members').doc(fbUser.uid).delete().then(()=>{toast(`You left ${gName(g)}`);leftGroup(g,false);openSheet('acct')}).catch(e=>toast(fbErr(e)));return}
   if('noios' in d){try{localStorage.setItem('hunt-noios','1')}catch(x){}$('#bInstall').hidden=true;closeSheet();toast('You can still install from Safari’s Share menu anytime');return}
   if('fsave' in d){const n=($('#fN').value||'').trim().slice(0,40);if(!n)return toast('Enter a name');
     let f=getFriends();const was=fEdit>=0?f[fEdit]:null;if(was)f.splice(fEdit,1);if(f.some(x=>x.name.toLowerCase()===n.toLowerCase()))return toast(`${n} is already on the list`);
@@ -719,9 +718,8 @@ $('#sheet').addEventListener('input',e=>{const t=e.target,s=plan.stands[sel];
   else return;save();drawPins();head()});
 $('#sheet').addEventListener('change',e=>{const t=e.target;
   if(t.dataset&&t.dataset.favail!=null){const f=getFriends(),x=f[+t.dataset.favail];if(!x)return;x.avail=t.checked;putFriends(f);openSheet('friends');toast(`${x.name} is ${t.checked?'available':'unavailable — still on any hunts they’re already on'}`);return}
-  if(t.id==='hF'){setGF(t.value);openSheet('hunts');return}
+  if(t.id==='aG'){setActive(t.value==='me'?'':t.value);openSheet('acct');return}
   if(t.id==='gN'){const n=t.value.trim().slice(0,40);if(!n)return toast('The group needs a name');const g=gEdit,gs=getGroups();if(gs[g]){gs[g].name=n;putGroups(gs)}fb.db.collection('groups').doc(g).update({name:n,updated:Date.now()}).then(()=>toast('Group renamed')).catch(e=>toast(fbErr(e)));return}
-  if(t.id==='hG'){const g=t.value,l=getList(),i=l.findIndex(x=>x.id===curId);if(i<0)return;l[i].group=g;l[i].updated=Date.now();putList(l);cloudDirty(curId);toast(`Moved to ${gName(g)}`);openSheet('hunt');return}
   if(t.id==='hY'){try{localStorage.setItem('hunt-year',t.value)}catch(x){}openSheet('hunts');return}
   if(t.id==='pH'&&t.value==='__new'){const n=document.getElementById('pHn');if(n){n.hidden=false;n.focus()}return}
   if(t.id==='pHn'&&plan.paths[psel]){const nm=t.value.trim();if(!nm)return;plan.paths[psel].hunter=nm;if(!plan.roster.some(x=>x.toLowerCase()===nm.toLowerCase())&&plan.roster.length<MAX)plan.roster.push(nm)}
