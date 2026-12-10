@@ -206,7 +206,7 @@ function load(){const op=location.hash.match(/^#open=([0-9a-f]{20,})/);if(op){pe
   let id='';try{id=localStorage.getItem('hunt-cur')||''}catch(e){}
   const e=l.find(x=>x.id===id)||l[0];
   if(e){setCur(e.id);plan=norm(e.plan)}else{setCur(rid());plan=blank()}}
-function refresh(fit){migrateRoster();sel=-1;moving=-1;if(mode!=='idle')setMode('idle');head();drawPins();if(fit&&M&&allPts().length)M.fit(allPts())}
+function refresh(fit){sel=-1;moving=-1;if(mode!=='idle')setMode('idle');head();drawPins();if(fit&&M&&allPts().length)M.fit(allPts())}
 function openHunt(id){save();const e=getList().find(x=>x.id===id);if(!e)return;setCur(id);plan=norm(e.plan);refresh(true);toast('Opened '+plan.title);openSheet('hunts')}
 const today=()=>{const d=new Date();return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
 function newHunt(copy,o){o={hunters:true,stands:true,paths:true,people:true,deer:false,shots:false,...(o||{})};const src=curMeta();save();const p=copy?norm(JSON.parse(JSON.stringify(plan))):blank();
@@ -429,7 +429,7 @@ const GERR={RefererNotAllowedMapError:'This web address isn’t allowed by your 
   MissingKeyMapError:'No key reached Google. Paste it again in Hunt details.',
   ApiTargetBlockedMapError:'Your key’s API restrictions don’t include Maps JavaScript API. Edit the key and add it.',
   ExpiredKeyMapError:'This key has expired or was deleted. Make a new one in the Cloud console.'};
-let gerr='';const VER='Version 38';
+let gerr='';const VER='Version 39';
 function note(t){let n=$('#note');if(!n){n=document.createElement('div');n.id='note';n.style.cssText='position:fixed;z-index:1150;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 64px);max-width:520px;margin:auto;background:#fbfaf5;color:#16190f;border-left:7px solid #ff5a0a;border-radius:12px;padding:12px 14px;box-shadow:0 4px 18px #0008;font-size:15px';document.body.appendChild(n)}
   n.innerHTML=`<b>Google Maps didn’t work</b><div style="margin:4px 0 8px">${esc(t)}</div><div class="muted small" style="margin-bottom:8px">Showing the free Esri satellite map for now. ${esc(VER)}${gerr?' · Google’s code: '+esc(gerr):''} · page address: ${esc(location.protocol+'//'+location.host)}</div><button id="noteX">OK</button>`;
   $('#noteX').onclick=()=>n.remove()}
@@ -799,7 +799,7 @@ if(standalone())$('#bInstall').hidden=true;else if(isIOS&&!iosHidden())$('#bInst
 $('#bInstall').onclick=()=>{if(!installEvt){if(isIOS){sheet==='ios'?closeSheet():openSheet('ios')}return}const ev=installEvt;ev.prompt();(ev.userChoice||Promise.resolve()).then(c=>{if(c&&c.outcome==='accepted'){installEvt=null;$('#bInstall').hidden=true}}).catch(()=>{})};
 if('serviceWorker' in navigator&&window.isSecureContext&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 
-load();migrateRoster();cloudStart();
+load();cloudStart();
 if(view){$('#bShare').textContent='My stand';$('#bAdd').hidden=true}head();startMap();
 if(view)setTimeout(()=>openSheet('mine'),400);else if(!plan.stands.length)setTimeout(()=>{if(document.getElementById('gate').hidden)toast('Zoom to your land, tap + Stand, then tap each stand spot')},1500);
 }
