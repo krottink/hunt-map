@@ -437,7 +437,7 @@ const GERR={RefererNotAllowedMapError:'This web address isn’t allowed by your 
   MissingKeyMapError:'No key reached Google. Paste it again in Hunt details.',
   ApiTargetBlockedMapError:'Your key’s API restrictions don’t include Maps JavaScript API. Edit the key and add it.',
   ExpiredKeyMapError:'This key has expired or was deleted. Make a new one in the Cloud console.'};
-let gerr='';const VER='Version 51';
+let gerr='';const VER='Version 52';
 function note(t){let n=$('#note');if(!n){n=document.createElement('div');n.id='note';n.style.cssText='position:fixed;z-index:1150;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 64px);max-width:520px;margin:auto;background:#fbfaf5;color:#16190f;border-left:7px solid #ff5a0a;border-radius:12px;padding:12px 14px;box-shadow:0 4px 18px #0008;font-size:15px';document.body.appendChild(n)}
   n.innerHTML=`<b>Google Maps didn’t work</b><div style="margin:4px 0 8px">${esc(t)}</div><div class="muted small" style="margin-bottom:8px">Showing the free Esri satellite map for now. ${esc(VER)}${gerr?' · Google’s code: '+esc(gerr):''} · page address: ${esc(location.protocol+'//'+location.host)}</div><button id="noteX">OK</button>`;
   $('#noteX').onclick=()=>n.remove()}
@@ -542,8 +542,7 @@ function groupHTML(g){const x=getGroups()[g];if(!x)return'<p class="muted">That 
   <div class="acts"><button data-gleave${m.length<=1?' class="danger"':''}>${m.length<=1?'Leave and delete group':'Leave group'}</button></div>`}
 function acctGroupsHTML(){const gs=getGroups(),ids=myGroups.filter(g=>gs[g]),cg=curGroup();
   return`<label for="aG">Hunt group</label><select id="aG"><option value="me"${cg?'':' selected'}>Just me</option>${ids.map(g=>`<option value="${esc(g)}"${g===cg?' selected':''}>${esc(gs[g].name)}</option>`).join('')}</select>
-  <p class="muted small" style="margin:4px 0 0">${cg?`Hunts, Details, Stands and Hunters all show <b>${esc(gName(cg))}</b>. Everyone in it can edit its hunts and hunters.`:'Hunts and hunters only you can see.'}</p>
-  <div class="acts" style="margin-top:6px">${cg?`<button data-gopen="${esc(cg)}">Group info</button>`:'<button data-ghunters>Hunters</button>'}</div>
+  <div class="acts" style="margin-top:8px">${cg?`<button data-gopen="${esc(cg)}">Group info</button><button data-ghunt="${esc(cg)}">Hunters</button>`:'<button data-ghunters>Hunters</button>'}</div>
   <label for="gNew">Start a new group</label><div class="two"><input id="gNew" placeholder="Group name" maxlength="40"><button class="go" data-gnew>Create group</button></div>`}
 let lastTab='list';const TABN={hunts:'Hunts',hunt:'Details',list:'Stands',group:'Info',friends:'Hunters'};
 /* map panel tabs; the group page has its own Info / Hunters tabs */
@@ -630,7 +629,6 @@ function openSheet(kind,i){if(kind==='hunt')kind='list';const S=$('#sheet'),same
     <p class="muted small" style="margin:0 0 4px">Everything saves automatically as you work.</p>`+(l.length?'':'<p class="muted">No hunts match these filters.</p>')+
     l.map(x=>{const p=norm(x.plan),on=x.id===curId;return`<div class="row" data-open="${esc(x.id)}"><span class="num" style="${on?'':'background:#ddd8c6'}">${p.stands.length}</span><div class="t"><b>${p.locked?'🔒 ':''}${esc(p.title)}</b><span class="muted small">${esc([p.date?fmtDate(p.date):'No date',p.stands.length+' stands',p.locked?'locked':'',on?'open now':''].filter(Boolean).join(' · '))}</span></div>${on||p.locked?'':`<button data-rm="${esc(x.id)}" aria-label="Delete hunt">✕</button>`}</div>`}).join('')+
     `<div class="acts"><button class="go" data-new>New hunt</button><button data-dup>Copy this hunt</button></div>
-    <p class="muted small" style="margin:14px 0 0">${fbUser?'Your hunts sync to your Google account on every phone and browser you sign in on.':'Hunts are saved on this phone, in this browser. Sign in below to sync them, or download a backup now and then.'}</p>
     <div class="acts"><button data-backup>Download backup</button><label class="btn" style="margin:0;color:var(--ink);font-size:16px">Restore backup<input type="file" id="rf" accept=".json,application/json" hidden></label></div>
     <label>Cloud sync</label><p class="muted small" id="cloudS" style="margin:0 0 6px">${esc(cloudStatus())}</p>
 `}
@@ -698,6 +696,7 @@ $('#sheet').addEventListener('click',e=>{const b=e.target.closest('button,[data-
   if('lock' in d){if(mode!=='idle')finishMode(false);plan.locked=!plan.locked;sel=psel=dsel=ssel=-1;save(true);head();drawPins();openSheet('list');toast(plan.locked?'Hunt locked — unlock it here to make changes':'Hunt unlocked');return}
   if(d.tab)return openSheet(d.tab);
   if(d.gopen){gEdit=d.gopen;return openSheet('group',d.gopen)}
+  if(d.ghunt){gEdit=d.ghunt;return openSheet('friends')}
   if('acct' in d)return openSheet('acct');if('ghunters' in d){gEdit='';return openSheet('friends')}
   if('gnew' in d){const n=($('#gNew').value||'').trim().slice(0,40);if(!n)return toast('Type a name for the group');if(!fbUser)return cloudSignIn();b.disabled=true;
     newGroup(n).then(g=>{gEdit=g;setTimeout(()=>{setActive(g);toast(`Started ${n}. Copy the invite link and send it to your group.`);openSheet('group',g)},700)}).catch(e=>{b.disabled=false;toast(fbErr(e))});return}
