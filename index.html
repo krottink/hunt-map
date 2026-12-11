@@ -81,11 +81,12 @@ textarea{min-height:150px;font-size:15px}
 .pin.drag{touch-action:none;cursor:grab}.pin.drag b{box-shadow:0 0 0 4px #fff,0 0 0 7px #ff5a0a,0 2px 8px #000}
 .vh{position:absolute;left:-12px;top:-12px;width:24px;height:24px;border-radius:50%;background:#fff;border:4px solid #000;box-shadow:0 1px 5px #000;touch-action:none;cursor:grab;pointer-events:auto}
 .vh::before{content:"";position:absolute;inset:-12px;border-radius:50%}
+.pin.shot.on b,.pin.dst.on b{transform:scale(calc(var(--dz,1)*1.15))}
 .hoof{position:absolute;left:-12px;top:-12px;width:24px;height:24px;pointer-events:none;filter:drop-shadow(0 0 1.5px #000)}
 .hoof.ant{left:-16px;top:-16px;width:32px;height:32px}
-.pin.dst{left:-14px;top:-14px}.pin.dst b{width:28px;height:28px;background:#e8b878;border-color:#3a2413}.pin.dst b svg{width:18px;height:18px}
+.pin.dst{left:-14px;top:-14px}.pin.dst b{transform:scale(var(--dz,1));width:28px;height:28px;background:#e8b878;border-color:#3a2413}.pin.dst b svg{width:18px;height:18px}
 .hoofic{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#e8b878;flex:none;vertical-align:middle}.hoofic svg{width:20px;height:20px}
-.pin.shot{left:-19px;top:-19px}.pin.shot b{width:38px;height:38px;background:#fff;border:2.5px solid #d70015}.pin.shot b svg{width:28px;height:28px}
+.pin.shot{left:-19px;top:-19px}.pin.shot b{transform:scale(var(--dz,1));width:38px;height:38px;background:#fff;border:2.5px solid #d70015}.pin.shot b svg{width:28px;height:28px}
 .pin.shot .pts{position:absolute;left:26px;top:-9px;background:#d70015;color:#fff;font:700 13px/1 Barlow,sans-serif;font-style:normal;border-radius:10px;padding:3px 6px;border:2px solid #fff;text-shadow:none}
 .shotic{display:inline-grid;place-items:center;width:32px;height:32px;border-radius:50%;background:#fff;border:2px solid #d70015;flex:none;vertical-align:middle}.shotic svg{width:24px;height:24px}
 .seg{display:flex;gap:8px;margin:4px 0 8px}.seg button{flex:1}.seg button.on{background:#d70015;border-color:#d70015;color:#fff}
@@ -385,7 +386,7 @@ const pName=(q,k)=>q.name.trim()||PNAMES[PCOL.indexOf(q.color)]+' path';
 let tt;function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(tt);tt=setTimeout(()=>e.style.display='none',2200)}
 
 /* ---------- map engines (Google if key works, else Leaflet + Esri imagery) ---------- */
-function pinHTML(p){if(p.kind==='vtx')return'<div class="vtx"></div>';if(p.kind==='hoof')return`<div class="hoof" style="transform:rotate(${Math.round(+p.rot||0)}deg)">${p.antler?ANTLER:HOOF}</div>`.replace('class="hoof"',p.antler?'class="hoof ant"':'class="hoof"');
+function pinHTML(p){if(p.kind==='vtx')return'<div class="vtx"></div>';if(p.kind==='hoof')return`<div class="hoof" style="transform:rotate(${Math.round(+p.rot||0)}deg) scale(var(--dz,1))">${p.antler?ANTLER:HOOF}</div>`.replace('class="hoof"',p.antler?'class="hoof ant"':'class="hoof"');
   if(p.kind==='shot')return`<div class="pin shot${p.on?' on':''}${p.drag?' drag':''}"><b>${p.buck?RANTLER():RHOOF()}</b>${p.points?`<i class="pts">${esc(p.points)}</i>`:''}<span>${esc(p.label)}</span></div>`;
   if(p.kind==='dstart')return`<div class="pin dst${p.on?' on':''}"><b>${p.antler?ANTLER:HOOF}</b><span>${esc(p.label)}</span></div>`;if(p.kind==='vh')return`<div class="vh" style="border-color:${PCOL.includes(p.color)?p.color:'#000'}"></div>`;if(p.kind==='pstart')return`<div class="pin pst${p.on?' on':''}"><b style="background:${PCOL.includes(p.color)?p.color:PCOL[0]}">▶</b>${p.label?`<span class="${p.open?'o':''}">${esc(p.label)}</span>`:''}</div>`;
   return p.kind==='me'?'<div class="medot"></div>':`<div class="pin${p.kind==='meet'?' meet':''}${p.on?' on':''}${p.drag?' drag':''}"><b>${esc(p.n)}</b>${p.label?`<span class="${p.open?'o':''}">${esc(p.label)}</span>`:''}</div>`}
@@ -405,7 +406,7 @@ function googleEngine(onTap,onPin,onLine,onDrag){
     onRemove(){this.d.remove()}}
   const map=new google.maps.Map($('#map'),{center:{lat:39.5,lng:-98.35},zoom:4,mapTypeId:'hybrid',tilt:0,gestureHandling:'greedy',streetViewControl:false,fullscreenControl:false,rotateControl:false,
     mapTypeControl:true,mapTypeControlOptions:{position:google.maps.ControlPosition.LEFT_BOTTOM},clickableIcons:false});
-  map.addListener('click',e=>onTap(e.latLng.lat(),e.latLng.lng()));let pins=[],lines=[];
+  map.addListener('click',e=>onTap(e.latLng.lat(),e.latLng.lng()));map.addListener('zoom_changed',()=>setDZ(map.getZoom()));setDZ(map.getZoom());let pins=[],lines=[];
   return{map,lines(list){lines.forEach(l=>l.setMap(null));lines=[];list.forEach(p=>{const path=p.pts.map(([a,b])=>({lat:a,lng:b}));
       lines.push(new google.maps.Polyline({path,map,strokeColor:'#000',strokeOpacity:.55,strokeWeight:p.on?11:8,clickable:false,zIndex:1}));
       lines.push(new google.maps.Polyline({path,map,strokeColor:p.color,strokeOpacity:1,strokeWeight:p.on?6:4,clickable:false,zIndex:2,
@@ -415,13 +416,14 @@ function googleEngine(onTap,onPin,onLine,onDrag){
     fit(pts){if(!pts.length)return;if(pts.length===1){map.setCenter(pts[0]);map.setZoom(17);return}const b=new google.maps.LatLngBounds();pts.forEach(p=>b.extend(p));map.fitBounds(b,70)},
     bounds(){const b=map.getBounds();if(!b)return null;const n=b.getNorthEast(),s=b.getSouthWest();return{n:n.lat(),e:n.lng(),s:s.lat(),w:s.lng()}},
     go(p,z){map.panTo(p);if(z)map.setZoom(Math.max(map.getZoom(),z))}}}
+function setDZ(z){if(!isFinite(z))return;document.documentElement.style.setProperty('--dz',Math.max(.4,Math.min(1,Math.pow(.5,(16-z)/2))).toFixed(3))}
 function leafletEngine(onTap,onPin,onLine,onDrag){
   const map=L.map('map',{zoomControl:false,attributionControl:true}).setView([39.5,-98.35],4);
   L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:18,attribution:'Imagery © Esri, Maxar, Earthstar Geographics'}).addTo(map);
   L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:18}).addTo(map);
   L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:18,opacity:.7}).addTo(map);
   L.control.zoom({position:'bottomleft'}).addTo(map);
-  map.on('click',e=>onTap(e.latlng.lat,e.latlng.lng));const lg=L.layerGroup().addTo(map);let layer=L.layerGroup().addTo(map);
+  map.on('click',e=>onTap(e.latlng.lat,e.latlng.lng));try{map.on('zoom zoomend',()=>setDZ(map.getZoom()));setDZ(map.getZoom())}catch(e){}const lg=L.layerGroup().addTo(map);let layer=L.layerGroup().addTo(map);
   return{lines(list){lg.clearLayers();list.forEach(p=>{lg.addLayer(L.polyline(p.pts,{color:'#000',opacity:.55,weight:p.on?11:8,interactive:false}));
       lg.addLayer(L.polyline(p.pts,{color:p.color,opacity:1,weight:p.on?6:4,interactive:false}));
       if(p.click){const hit=L.polyline(p.pts,{color:'#000',opacity:.01,weight:24,bubblingMouseEvents:false});hit.on('click',e=>{L.DomEvent.stop(e);onLine(p.id)});lg.addLayer(hit)}})},
@@ -437,7 +439,7 @@ const GERR={RefererNotAllowedMapError:'This web address isn’t allowed by your 
   MissingKeyMapError:'No key reached Google. Paste it again in Hunt details.',
   ApiTargetBlockedMapError:'Your key’s API restrictions don’t include Maps JavaScript API. Edit the key and add it.',
   ExpiredKeyMapError:'This key has expired or was deleted. Make a new one in the Cloud console.'};
-let gerr='';const VER='Version 52';
+let gerr='';const VER='Version 53';
 function note(t){let n=$('#note');if(!n){n=document.createElement('div');n.id='note';n.style.cssText='position:fixed;z-index:1150;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 64px);max-width:520px;margin:auto;background:#fbfaf5;color:#16190f;border-left:7px solid #ff5a0a;border-radius:12px;padding:12px 14px;box-shadow:0 4px 18px #0008;font-size:15px';document.body.appendChild(n)}
   n.innerHTML=`<b>Google Maps didn’t work</b><div style="margin:4px 0 8px">${esc(t)}</div><div class="muted small" style="margin-bottom:8px">Showing the free Esri satellite map for now. ${esc(VER)}${gerr?' · Google’s code: '+esc(gerr):''} · page address: ${esc(location.protocol+'//'+location.host)}</div><button id="noteX">OK</button>`;
   $('#noteX').onclick=()=>n.remove()}
@@ -459,7 +461,7 @@ async function startMap(){const key=(GOOGLE_KEY||(()=>{try{return localStorage.g
   setTimeout(()=>{if(!done){done=true;useLeaflet('Google Maps didn’t load in time. Check your signal and reload.')}},9000);
   loadScript(`https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&callback=__gm&v=weekly&loading=async`).catch(()=>{if(!done){done=true;useLeaflet('Couldn’t reach Google Maps. Check your signal and reload.')}})}
 const allPts=()=>[...plan.stands,...(plan.meet?[plan.meet]:[]),...plan.paths.flatMap(q=>q.pts.map(([lat,lng])=>({lat,lng})))];
-const ANTLER='<svg viewBox="-10 -10 20 20" width="32" height="32" aria-hidden="true"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M-1.2 7C-4.2 4-5.8-1-4.6-8.8M-5.1-2.6-8.6-5.2M-5-6.2-8.2-9.4M-3.6 2.4-1.6-1.8M1.2 7C4.2 4 5.8-1 4.6-8.8M5.1-2.6 8.6-5.2M5-6.2 8.2-9.4M3.6 2.4 1.6-1.8" stroke="#f5e6cc" stroke-width="4.4"/><path d="M-1.2 7C-4.2 4-5.8-1-4.6-8.8M-5.1-2.6-8.6-5.2M-5-6.2-8.2-9.4M-3.6 2.4-1.6-1.8M1.2 7C4.2 4 5.8-1 4.6-8.8M5.1-2.6 8.6-5.2M5-6.2 8.2-9.4M3.6 2.4 1.6-1.8" stroke="#3a2413" stroke-width="2.5"/></g></svg>';
+const ANTLER='<svg viewBox="-10 -10 20 20" width="32" height="32" aria-hidden="true"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M-1.2 7C-4.2 4-5.8-1-4.6-8.8M-5.1-2.6-8.6-5.2M-5-6.2-8.2-9.4M-3.6 2.4-1.6-1.8M1.2 7C4.2 4 5.8-1 4.6-8.8M5.1-2.6 8.6-5.2M5-6.2 8.2-9.4M3.6 2.4 1.6-1.8" stroke="#f5e6cc" stroke-width="3.3"/><path d="M-1.2 7C-4.2 4-5.8-1-4.6-8.8M-5.1-2.6-8.6-5.2M-5-6.2-8.2-9.4M-3.6 2.4-1.6-1.8M1.2 7C4.2 4 5.8-1 4.6-8.8M5.1-2.6 8.6-5.2M5-6.2 8.2-9.4M3.6 2.4 1.6-1.8" stroke="#3a2413" stroke-width="1.6"/></g></svg>';
 const deerIcon=q=>q&&q.large>0?ANTLER:HOOF;
 const RHOOF=()=>HOOF.replace('fill="#3a2413"','fill="#d70015"').replace('stroke="#f5e6cc"','stroke="#fff"'),RANTLER=()=>ANTLER.replace('stroke="#3a2413"','stroke="#d70015"').replace('stroke="#f5e6cc"','stroke="#fff"');
 const shotIcon=s=>s.kind==='buck'?RANTLER():RHOOF();
